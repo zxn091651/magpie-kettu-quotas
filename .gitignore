@@ -1,0 +1,14 @@
+dist/
+node_modules/
+.env
+.preview/
+legacy/
+page/index.html
+page/quotas.html
+assets/
+*.asar
+*.bak
+*.tgz
+.npmrc
+cards.json
+preferences.json

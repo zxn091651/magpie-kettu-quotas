@@ -1,0 +1,10 @@
+(async () => {
+  let port = 3479
+  try {
+    await Promise.race([window.magpie.ready, new Promise(resolve => setTimeout(resolve, 2000))])
+    const service = window.magpie.service
+    if (service && /^https?:\/\//.test(service)) return location.replace(service)
+    port = Number((await window.magpie.options.get()).port) || port
+  } catch {}
+  location.replace('http://127.0.0.1:' + port + '/')
+})()

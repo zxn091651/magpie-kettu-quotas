@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kettu 额度 · Magpie</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#1b1b1f);--fg:light-dark(#232638,#f2f3fa);--muted:light-dark(#62697f,#acb0c2);--line:light-dark(#e1e4ee,#34343c);--panel:light-dark(#fff,#242429);--base:light-dark(#fafbfe,#202025);--chip:light-dark(#eef0f6,#2e2e36);--accent:light-dark(#475acb,#b1bcff);--tint:light-dark(#eff1ff,#30314c);--green:light-dark(#10714e,#71dfad);--good:light-dark(#e4f6ee,#1c3a30);--bad:light-dark(#aa3e26,#ffa58e)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1280px;padding:23px 28px 42px;margin:auto}
+h1,h2,p{margin:0}h1{font-size:21px}h2{font-size:16px}small,p,summary,footer{color:var(--muted)}small{font-size:13px}
+header,section,.row,.tools,.title,.grouphead,.account,.modes,.chips{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row,.grouphead{justify-content:space-between}header{margin-bottom:16px}
+section{margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:block}
+button,select,input{font:inherit;color:inherit;background:var(--base);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:34px}button,select,summary,label{cursor:pointer}
+button:hover:enabled{border-color:var(--accent)}button:disabled{opacity:.52;cursor:default}button.primary{background:var(--tint);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 54%,var(--line));font-weight:600}
+input[type=checkbox]{accent-color:var(--accent);min-height:0;width:16px;height:16px;margin:0;flex:none}label{display:inline-flex;align-items:center;gap:8px}input[type=number]{width:90px}
+.running,.badge,.tag,.pill{border-radius:6px;padding:3px 8px;font-size:13px;background:var(--chip)}.running{border-radius:30px;padding:6px 12px;background:var(--panel);border:1px solid var(--line)}
+.running:before{content:'';display:inline-block;width:9px;height:9px;border-radius:100%;background:var(--green);margin-right:7px}
+.green,.badge{color:var(--green)}.badge{background:var(--good);font-weight:600}.bad{color:var(--bad)}.bad:before{background:var(--bad)}
+#details{margin-top:10px}summary{user-select:none}details p{margin-top:7px;overflow-wrap:anywhere}
+.modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:13px 0 9px}.modes button{text-align:left;border-radius:11px;padding:12px;align-self:stretch}.modes b{display:block;font-size:15px;margin-bottom:3px}.modes .badge{float:right;font-size:11px}.modes button[aria-pressed=true],.tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--tint)}
+#strategy{color:var(--accent);font-size:13px}#advanced{margin-top:14px;border-top:1px solid var(--line);padding-top:13px}#advanced small{float:right}.settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:15px 0}.settings .tools{gap:6px}.settings label{flex-wrap:wrap}
+.tabs,.tabs button{background:var(--chip);border-radius:9px}.tabs{display:inline-flex;padding:3px}.tabs button{border:0;min-height:28px;padding:2px 12px;color:var(--muted)}
+#quick{margin:13px 0}.tools.short{gap:6px}.short button{padding:3px 10px;min-height:29px}
+.vendor{margin-top:11px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--base)}
+.grouphead,.account{padding:11px 15px}.grouphead{font-size:15px}.account{border-top:1px solid var(--line);padding-left:38px}
+.account label,.account .who{flex:0 1 34%;min-width:150px;overflow-wrap:anywhere}.account small{display:block;font-size:12px}.plan{padding-left:15px;background:var(--panel)}.plan label{flex:0 1 auto;min-width:100px}
+.chips{flex:1 1 250px;gap:6px}.pill{font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}.pill span{color:var(--muted)}.pill strong{font-weight:600}.collapse{min-height:28px;padding:2px 9px}
+#message{position:sticky;top:8px;z-index:1;box-shadow:0 4px 18px #0001;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 14px}
+footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-size:16px;font-weight:600}#others summary small{float:right}#otherList .account{padding-left:15px}
+@media(max-width:980px){.modes{grid-template-columns:repeat(3,1fr)}.settings{grid-template-columns:1fr}}
+@media(max-width:650px){main{padding:16px 10px}section{padding:13px}.modes{grid-template-columns:1fr 1fr}.account{padding:10px 12px}.account label,.account .who{flex-basis:100%}#advanced small{display:none}.chips{flex-basis:100%}h1{font-size:19px}}
+</style></head>
+<body><main>
+<header><div><h1>Kettu 额度</h1><p>把 Magpie 的额度显示到 Kettu · v0.3.2</p></div>
+<div class="tools"><span class="running" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
+<div id="message" role="status" hidden></div>
+<section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
+<div class="tools"><button class="primary" id="install" disabled>同步到 Kettu</button><button id="restore" disabled>移除</button></div></div>
+<p id="syncInfo"></p>
+<details id="details"><summary>接入说明与本机路径</summary>
+<p id="location"></p><p>插件首次启用会在 Kettu 完全退出后自动备份并修改匹配的 app.asar。显示「已接入」后打开 Kettu，在「用量 → 套餐限额」查看。移除时会还原原版文件，之后不会自动重新接入。</p>
+<p>仅支持本机 Windows Kettu 0.1.65 指定版本。自定义目录可在 Magpie 插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>
+<section><h2>显示方式</h2><div class="modes" id="modes">
+<button data-mode="auto"><b>智能</b><small id="autoHint">按厂商账号数切换</small></button>
+<button data-mode="pooled"><b>合并</b><small>同套餐合成一张卡片</small></button>
+<button data-mode="accounts"><b>逐个</b><small>每个账号单独显示</small></button>
+<button data-mode="active"><b>仅在用</b><small>只显示标记为在用的账号</small></button>
+<button data-mode="both"><span class="badge">默认</span><b>账号与汇总</b><small>逐个显示并附加汇总</small></button>
+</div><p id="strategy"></p>
+<details id="advanced"><summary><small id="settingsInfo"></small>高级设置</summary>
+<div class="settings">
+<div class="tools"><label>合并后重置时间<select id="reset"><option value="aligned">仅同步重置时显示</option><option value="latest">最晚（全部重置）</option><option value="earliest">最早</option><option value="average">平均</option></select></label></div>
+<div class="tools"><label>重置分组窗口<input id="span" type="number" min="0" step="1"></label><select id="unit" aria-label="分组时间单位"><option value="60">分</option><option value="1">秒</option></select></div>
+<div class="tools short"><label>智能合并阈值<input type="number" id="threshold" min="1" max="50"></label>
+<button data-limit="2">2</button><button data-limit="4">4</button><button data-limit="6">6</button><button data-limit="8">8</button></div>
+<div class="tools"><label><input type="checkbox" id="includeNew">新账号自动同步</label><label><input type="checkbox" id="mask">隐藏部分邮箱</label></div>
+<div class="tools"><label><input type="checkbox" id="keptOnly">只用已读额度</label><label><input type="checkbox" id="balances">同步 API 余额</label></div>
+<small id="endpoint"></small>
+</div><p class="tiny">开启「只用已读额度」会同步 Magpie 缓存。关闭后每 30 秒主动请求最新额度，实际更新频率取决于 Magpie 和厂商限制。点击「刷新」可立即请求一次。</p>
+<p class="tiny">分组窗口只影响预览中的分批重置。最早和平均时间不代表全部恢复。</p>
+</details></section>
+<section><div class="row"><div class="title"><h2>账号</h2><div class="tabs"><button id="vendor">按厂商</button><button id="model">按模型</button></div></div><small id="count"></small></div>
+<p class="tiny">以下为去重前的同步范围。同一账号优先显示 Kettu 有效的原生额度，单独保留多账号汇总。</p>
+<div class="tools short" id="quick"><button data-pick="all">全选</button><button data-pick="main">主力套餐</button><button data-pick="active">在用</button><button data-pick="none">清空</button></div>
+<div id="grid"></div></section>
+<section id="extra"><details id="others"><summary><small id="otherCount"></small>其他厂商与 API 余额</summary><div id="otherList"></div></details></section>
+<footer id="foot">每 30 秒更新一次。保留 Kettu 原有账号，汇总卡单独计数。</footer>
+</main>
+<script nonce="__NONCE__" data-ui-token="__TOKEN__" src="control.js"></script></body></html>

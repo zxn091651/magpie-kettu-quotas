@@ -1,0 +1,70 @@
+{
+  "name": "magpie-kettu-quotas",
+  "version": "0.3.2",
+  "description": "首次启用会自动备份并适配 Windows Kettu 0.1.65，在套餐限额显示 Magpie 账号与汇总。",
+  "type": "module",
+  "main": "./index.mjs",
+  "license": "MIT",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test --test-isolation=none test/bridge.test.mjs"
+  },
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "magpie-page",
+    "opencode-plugin",
+    "kettu",
+    "quota",
+    "opencode"
+  ],
+  "files": [
+    "index.mjs",
+    "serve.mjs",
+    "lib",
+    "page/boot.js",
+    "page/connect.html",
+    "page/control.html",
+    "page/control.js",
+    "page/icon.svg",
+    "adapter",
+    "scripts/verify.mjs",
+    "scripts/verify-install.mjs",
+    "test/bridge.test.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "magpie": {
+    "name": "Kettu 额度",
+    "summary": {
+      "zh": "启用后会在 Windows Kettu 0.1.65 退出后自动备份并适配或升级应用资源。重复账号优先显示 Kettu 原生额度",
+      "en": "Automatically backs up and adapts Windows Kettu 0.1.65 when closed to show Magpie quotas in Plan limits"
+    },
+    "options": {
+      "port": 3479,
+      "autoConnect": true
+    },
+    "page": {
+      "title": "Kettu Quotas",
+      "titles": {
+        "zh": "Kettu 额度",
+        "zh-TW": "Kettu 額度"
+      },
+      "file": "page/connect.html",
+      "icon": "page/icon.svg",
+      "service": {
+        "port": 3479,
+        "option": "port"
+      }
+    },
+    "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iMTIiIGZpbGw9IiMxODI2NDIiLz48ZyBzdHJva2Utd2lkdGg9IjQiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTEyIDM1YTE2IDE2IDAgMSAxIDI0IDAiIHN0cm9rZT0iIzQxNTU3NyIvPjxwYXRoIGQ9Ik0xMiAzNWExNiAxNiAwIDEgMSAyNi0xOSIgc3Ryb2tlPSIjNjJlZGM5Ii8+PHBhdGggZD0iTTE3IDMwYTkgOSAwIDAgMSA5LTE1IiBzdHJva2U9IiM4OGI5ZmYiLz48L2c+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMi41IiBmaWxsPSJ3aGl0ZSIvPjwvc3ZnPgo="
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zxn091651/magpie-kettu-quotas.git"
+  },
+  "homepage": "https://github.com/zxn091651/magpie-kettu-quotas#readme",
+  "bugs": {
+    "url": "https://github.com/zxn091651/magpie-kettu-quotas/issues"
+  }
+}
