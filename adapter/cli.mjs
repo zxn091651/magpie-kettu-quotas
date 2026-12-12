@@ -22,7 +22,7 @@ async function run() {
   }
   if (process.platform !== 'win32' || basename(input) !== 'app.asar')
     throw Error('只支持 Windows 的 app.asar')
-  await replaceArchive(action, input)
+  if (!await replaceArchive(action, input)) return console.log('已取消，未修改 Kettu。')
   console.log(action === 'install' ? '已启用 Kettu 额度，原件已备份。' : '已还原 Kettu 原版。')
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1})

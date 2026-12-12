@@ -43,7 +43,7 @@ async function checkClosed() {
 // All text is passed as data, and the dialog defaults to No on timeout.
 async function confirmLocally(action, file) {
   const text = action === 'install'
-    ? '要启用 Magpie 额度吗？将备份并修改 Kettu 的应用资源。'
+    ? '允许 Magpie 安装或升级非官方 Kettu 额度适配吗？将保留原版备份并修改以下应用资源，包括用量页和设备会话模块。向已配对 Android 设备发送额度需另行开启，默认关闭。'
     : '要移除 Magpie 额度接入并还原 Kettu 原版资源吗？'
   const message = [text, file, '请从托盘完全退出 Kettu，再选择“是”。不会自动关闭 Kettu。'].join('\n\n')
   const script = '$w = New-Object -ComObject WScript.Shell; $w.Popup($env:MAGPIE_CONFIRM_TEXT,120,"Magpie / Kettu",4388)'
@@ -54,7 +54,7 @@ async function confirmLocally(action, file) {
   return stdout.trim() === '6'
 }
 
-export async function replaceArchive(action, path, ensureClosed = checkClosed) {
+export async function replaceArchive(action, path, ensureClosed = checkClosed, confirm = confirmLocally) {
   if (!['install','restore'].includes(action)) throw Error('不支持的操作')
   const file = await realpath(path)
   if (basename(file) !== 'app.asar' || file.toLowerCase() !== resolve(path).toLowerCase())
@@ -65,6 +65,11 @@ export async function replaceArchive(action, path, ensureClosed = checkClosed) {
   const expected = action === 'install' ? adapted : original
   if (!upgradable.has(previous) && previous !== (action === 'install' ? original : adapted))
     throw Error('版本或接入状态已变化，停止写入。')
+  // All entry points (including upgrades and the CLI) require an explicit
+  // local Yes before creating even the backup or a temporary file.
+  if (await confirm(action,file) !== true) return false
+  await ensureClosed()
+  if (await digest(file,true) !== previous) throw Error('确认期间资源已变化，停止写入。')
   let result
   if (action === 'install') {
     // Always rebuild from a verified original. Never stack edits or overwrite
@@ -87,6 +92,7 @@ export async function replaceArchive(action, path, ensureClosed = checkClosed) {
     await unlink(tmp).catch(()=>{})
   }
   if (await digest(file,true) !== expected) throw Error('替换后校验失败，请保留备份并检查安装目录。')
+  return true
 }
 
 async function detect(root) {
@@ -116,6 +122,7 @@ async function detect(root) {
 
 export function manager(root, confirm = confirmLocally, ensureClosed = checkClosed) {
   let busy = false
+  let declined = false
   let phase = ''
   return {
     async status() {
@@ -126,8 +133,9 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
       } catch { return {state:'unreadable'} }
     },
     // A restored original with a backup stays restored. A recognized older
-    // integration with an intact backup can upgrade directly.
+    // integration with an intact backup can request an upgrade.
     async firstRun() {
+      if (declined) return true
       if (busy) return false
       busy = true
       try {
@@ -136,9 +144,15 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         // If Kettu reopened during preparation we already have our backup.
         // A fresh session still respects a backup left by a manual restore.
         if (state === 'ready' && phase !== 'waiting' && await missingOrHash(backupFor(file)) !== null) return true
-        phase = 'installing'
-        await replaceArchive('install',file,ensureClosed)
+        const accepted = await replaceArchive('install',file,ensureClosed,async (action,path)=>{
+          phase = 'confirming'
+          if (await confirm(action,path) !== true) return false
+          phase = 'installing'
+          return true
+        })
         phase = ''
+        // A refusal or timeout ends automatic attempts for this session.
+        declined = !accepted
         return true
       } catch (error) {
         if (error.code === 'KETTU_RUNNING') {
@@ -157,8 +171,7 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         if (!file || !((action==='install' && ['ready','upgrade'].includes(state)) ||
           (action==='restore' && ['installed','upgrade'].includes(state))))
           throw Error('当前版本或接入状态不支持此操作，请刷新。')
-        if (!await confirm(action,file)) return '已取消，未修改 Kettu。'
-        await replaceArchive(action,file,ensureClosed)
+        if (!await replaceArchive(action,file,ensureClosed,confirm)) return '已取消，未修改 Kettu。'
         phase = ''
         return action === 'install' ? '已启用。重新打开 Kettu，进入「用量 → 套餐限额」。' : '已还原。可重新打开 Kettu。'
       } finally { busy = false }

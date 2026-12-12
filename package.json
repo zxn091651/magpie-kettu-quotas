@@ -1,7 +1,7 @@
 {
   "name": "magpie-kettu-quotas",
-  "version": "0.4.0",
-  "description": "首次启用会自动备份并适配 Windows Kettu 0.1.65，在套餐限额显示 Magpie 账号与汇总。",
+  "version": "0.4.1",
+  "description": "经本机确认后适配 Windows Kettu 0.1.65，显示 Magpie 账号额度与汇总。向配对 Android 设备同步额度默认关闭。",
   "type": "module",
   "main": "./index.mjs",
   "license": "MIT",
@@ -38,8 +38,8 @@
   "magpie": {
     "name": "Kettu 额度",
     "summary": {
-      "zh": "启用后在 Windows Kettu 0.1.65 退出时自动备份并修改应用资源。支持原生额度优先和可选的配对 Android 设备同步。",
-      "en": "Automatically backs up and modifies Windows Kettu 0.1.65 when closed. Includes optional quota sync for paired Android devices."
+      "zh": "在 Kettu 显示 Magpie 账号额度与汇总，原生额度优先。非官方，仅支持 Windows Kettu 0.1.65。本机确认后备份并修改 app.asar（含设备会话模块），卸载前请还原。向已配对 Android 设备发送邮箱已遮挡的额度卡片，默认关闭。",
+      "en": "Shows Magpie quotas and totals in Kettu, preferring native readings. Unofficial, Windows Kettu 0.1.65 only. Backs up and modifies app.asar including device sessions after local confirmation. Restore before uninstalling. Sending quota cards with masked emails to paired Android devices is off by default."
     },
     "options": {
       "port": 43827,
