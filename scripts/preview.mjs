@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 const dir = await mkdtemp(join(tmpdir(), 'kettu-frame-'))
 const app = await start({ dir, port: 13479 })
 const frames = createServer((req, res) => {
-  const port = req.url === '/installed' ? 3479 : app.port
+  const port = req.url === '/installed' ? 43827 : app.port
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
   res.end(`<!doctype html><title>Magpie 插件内嵌测试</title>
   <style>body{margin:0}iframe{width:100%;height:100vh;border:0;display:block}</style>

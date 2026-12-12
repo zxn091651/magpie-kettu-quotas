@@ -1,5 +1,5 @@
 (async () => {
-  let port = 3479
+  let port = 43827
   try {
     await Promise.race([window.magpie.ready, new Promise(resolve => setTimeout(resolve, 2000))])
     const service = window.magpie.service

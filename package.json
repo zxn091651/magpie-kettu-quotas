@@ -1,6 +1,6 @@
 {
   "name": "magpie-kettu-quotas",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "首次启用会自动备份并适配 Windows Kettu 0.1.65，在套餐限额显示 Magpie 账号与汇总。",
   "type": "module",
   "main": "./index.mjs",
@@ -41,7 +41,7 @@
       "en": "Automatically backs up and adapts Windows Kettu 0.1.65 when closed to show Magpie quotas in Plan limits"
     },
     "options": {
-      "port": 3479,
+      "port": 43827,
       "autoConnect": true
     },
     "page": {
@@ -53,7 +53,7 @@
       "file": "page/connect.html",
       "icon": "page/icon.svg",
       "service": {
-        "port": 3479,
+        "port": 43827,
         "option": "port"
       }
     },

@@ -21,7 +21,7 @@ test('Magpie entry has no model hooks or Kettu plugin dependency', async () => {
   const plugin = (await import('../index.mjs')).default
   assert.equal(plugin.id, pkg.name)
   assert.equal(typeof plugin.server,'function')
-  assert.equal(pkg.magpie.page.service.port,3479)
+  assert.equal(pkg.magpie.page.service.port,43827)
 })
 
 test('both modes, masking, grouping and partial coverage', () => {
@@ -144,7 +144,7 @@ test('expired page authorization reloads once and never loops or resubmits setti
   const elements = {}
   const context = {
     document: { currentScript:{dataset:{uiToken:'expired'}}, getElementById(id) { return elements[id] ??= {} } },
-    location: { href: 'http://127.0.0.1:3479/', replace(url) { replacements.push(url); this.href = url } },
+    location: { href: 'http://127.0.0.1:43827/', replace(url) { replacements.push(url); this.href = url } },
     URL, setTimeout() {},
     async fetch(path) { paths.push(path); return { status:403, ok:false } },
   }
