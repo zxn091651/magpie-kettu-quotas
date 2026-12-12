@@ -5,7 +5,9 @@ import { constants } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import { join, basename, resolve } from 'node:path'
-import { adapted, previousAdapted, original, build, sha } from './archive.mjs'
+import { adapted, desktopAdapted, previousAdapted, original, build, sha } from './archive.mjs'
+
+const upgradable = new Set([previousAdapted, desktopAdapted])
 
 const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
@@ -61,13 +63,13 @@ export async function replaceArchive(action, path, ensureClosed = checkClosed) {
   const backup = backupFor(file)
   const previous = await digest(file,true)
   const expected = action === 'install' ? adapted : original
-  if (previous !== previousAdapted && previous !== (action === 'install' ? original : adapted))
+  if (!upgradable.has(previous) && previous !== (action === 'install' ? original : adapted))
     throw Error('版本或接入状态已变化，停止写入。')
   let result
   if (action === 'install') {
     // Always rebuild from a verified original. Never stack edits or overwrite
     // the original backup with a previously adapted resource.
-    const data = await readFile(previous === previousAdapted ? backup : file)
+    const data = await readFile(upgradable.has(previous) ? backup : file)
     result = build(data)
     if (previous === original && await missingOrHash(backup,true) === null)
       await copyFile(file,backup,constants.COPYFILE_EXCL)
@@ -105,10 +107,10 @@ async function detect(root) {
   if (matches.size !== 1) return {state:matches.size ? 'multiple' : 'missing'}
   const [file] = matches
   const hash = await digest(file)
-  if (![original,previousAdapted,adapted].includes(hash)) return {state:'unsupported',file}
+  if (![original,adapted].includes(hash) && !upgradable.has(hash)) return {state:'unsupported',file}
   const backup = await missingOrHash(backupFor(file))
   if ((backup || hash !== original) && backup !== original) return {state:'backup',file}
-  if (hash === previousAdapted) return {state:'upgrade',file}
+  if (upgradable.has(hash)) return {state:'upgrade',file}
   return {state:hash === original ? 'ready' : 'installed',file}
 }
 

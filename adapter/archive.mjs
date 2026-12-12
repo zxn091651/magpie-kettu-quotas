@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs'
 export const sha = buf => createHash('sha256').update(buf).digest('hex')
 export const original = '37c70ac4f8b2307a80394f609e8d4ff1d8a6c58a1494530fa387bff7a290b597'
 export const previousAdapted = 'c6066849e327ba0d031cbaff0b48fb3e6da769d688d2d6c28febb82370de1602'
-export const adapted = 'fb45ce5caa5ddaf653003cf299390c5900240ae1d0bca2bf1320bea0736f6591'
+export const desktopAdapted = 'fb45ce5caa5ddaf653003cf299390c5900240ae1d0bca2bf1320bea0736f6591'
+export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be833076d61'
 export const paths = {
   main: 'out/main/index.js',
   preload: 'out/preload/index.js',
   plans: 'out/renderer/assets/plan-cards-DVOSO7Fp.js',
   usage: 'out/renderer/assets/usage-page-CNVusyQv.js',
+  remote: 'out/main/chunks/index-227ca181.js',
 }
 
 function editOnce(input, old, next) {
@@ -22,6 +24,17 @@ function changes(read) {
   // for the Magpie host and CLI, including on a Windows checkout with CRLF.
   const source = readFileSync(new URL('./native.mjs', import.meta.url),'utf8').replaceAll('\r\n','\n')
   const [reader, ...renderer] = source.split(/^export /m).slice(1).map(s => s.trim())
+  const mobile = readFileSync(new URL('./android.mjs',import.meta.url),'utf8')
+    .replaceAll('\r\n','\n').split(/^export /m).slice(1).map(s=>s.trim())
+  const helpers = [reader, ...renderer.slice(0,2), ...mobile].join('\n')
+  const session = 'var DeviceSession = class {'
+  const end = 'this.state = "closed";\n\t\tif (wasForeground'
+  let remote = editOnce(read(paths.remote), session, helpers + '\n' + session)
+  remote = editOnce(remote, 'this.fromHost(data);\n\t\t\tthis.toDevice(data);',
+    'this.fromHost(data);\n\t\t\tthis.toDevice(this.magpieFeed?.project(data) ?? data);')
+  remote = editOnce(remote, 'this.welcome(connection, null);',
+    'this.magpieFeed = androidQuotaFeed(this);\n\t\tthis.welcome(connection, null);')
+  remote = editOnce(remote,end,'this.magpieFeed?.stop();\n\t\t'+end)
   const setting = 'handle("settings:get", 0, () => settings.get());'
   const expose = 'electron.contextBridge.exposeInMainWorld("kettu", api);'
   const cards = 'let{cards:h,unreported:g,limitsOff:_}=U(a,o,e,l,r),v='
@@ -30,6 +43,7 @@ function changes(read) {
   const header = 'import {magpieNativeRings} from "./plan-cards-DVOSO7Fp.js";\n' +
     renderer.join('\n') + '\n'
   return {
+    [paths.remote]: remote,
     [paths.main]: editOnce(read(paths.main), setting, setting +
       '\nhandle("magpie:plan-quotas", 0, ' + reader + ');'),
     [paths.preload]: editOnce(read(paths.preload), expose,
@@ -57,7 +71,7 @@ export function build(buf) {
   if (sha(buf) !== original) throw Error('只适配指定的 Windows Kettu 0.1.65 原版，文件不匹配，未写入。')
   const { tree, start, entry, bytes } = archive(buf)
   const edits = changes(path => bytes(path).toString())
-  // Keep every original payload byte intact and append the four changed resources.
+  // Keep every original payload byte intact and append the changed resources.
   const payload = [buf.subarray(start)]
   let offset = payload[0].length
   for (const [path, code] of Object.entries(edits)) {

@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdtemp, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, basename } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { runInNewContext } from 'node:vm'
+import { runInNewContext, Script } from 'node:vm'
 import assert from 'node:assert/strict'
 import { archive, build, paths } from '../adapter/archive.mjs'
 import { snapshot } from '../lib/cards.mjs'
@@ -72,4 +72,45 @@ try {
   assert.equal(timeline.props.resets.length,4)
   assert.equal(timeline.props.resets.filter(item=>item.card.key.startsWith('magpie:')).length,1)
   console.log('Deduplication OK: 7 -> 4 cards, 4 upcoming resets, original readings retained')
+  // Run the built remote host's projection code with a mock Android session.
+  // This tests the bundled code, including its on-disk opt-in and expiry.
+  const remote=patched.bytes(paths.remote).toString()
+  new Script(remote)
+  const mobile=remote.slice(remote.indexOf('async function readMagpieSnapshot('),remote.indexOf('var DeviceSession = class {'))
+  assert.ok(remote.includes('this.toDevice(this.magpieFeed?.project(data) ?? data)'))
+  const attach=runInNewContext(mobile+'\nandroidQuotaFeed',{
+    require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),
+    setTimeout:fn=>{tick=fn},clearTimeout:()=>{},
+  })
+  let tick
+  const messages=[]
+  const session={device:{kind:'android'},state:'open',
+    pendingRequests:new Map([[1,{method:'agents.list'}]]),toDevice:data=>messages.push(data)}
+  const list={type:'response',id:1,result:originals.map((card,i)=>({
+    id:'native-'+i, harnessId:card.harnessId, name:card.name,
+    account:{email:card.email,label:card.tier},limits:sampleRows[i].limits,
+  }))}
+  const feed=attach(session)
+  const prefs=join(folder,'preferences.json')
+  const saveRows=writtenAt=>writeFile(file,JSON.stringify({version:1,android:true,writtenAt,cards:sampleRows}))
+  await saveRows(now)
+  await writeFile(prefs,JSON.stringify({android:false}))
+  assert.equal(feed.project(list),list)
+  for(let i=0;!tick && i<100;i++) await new Promise(resolve=>setTimeout(resolve,10))
+  assert.equal(messages.length,0)
+  await writeFile(prefs,JSON.stringify({android:true}))
+  await tick()
+  assert.equal(messages.length,1)
+  assert.equal(messages[0].event.type,'agent.status')
+  const added=messages[0].event.status.providers
+  assert.equal(added.length,1)
+  assert.match(added[0].name,/Claude/)
+  assert.equal(added[0].usage.state,'ready')
+  assert.equal(added[0].usage.limits[0].usedPercent,7)
+  await saveRows(now-120000)
+  await tick()
+  assert.equal(messages.length,2)
+  assert.equal(messages[1].event.status.providers,undefined)
+  feed.stop()
+  console.log('Android projection OK: opt-in, 3 native + 1 Magpie, expiry')
 } finally {await rm(dir,{recursive:true,force:true})}

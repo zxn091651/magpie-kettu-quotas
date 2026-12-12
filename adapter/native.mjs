@@ -1,6 +1,6 @@
 // The build tool copies these standalone functions into the matching Kettu modules.
 // The main process exposes a single fixed snapshot, never a general file reader.
-export async function readMagpieSnapshot() {
+export async function readMagpieSnapshot(android = false) {
   try {
     const fs = require('node:fs/promises')
     const path = require('node:path').join(require('node:os').homedir(),
@@ -8,6 +8,14 @@ export async function readMagpieSnapshot() {
     const stat = await fs.lstat(path)
     if (!stat.isFile() || stat.size > 2_000_000) return []
     const data = JSON.parse(await fs.readFile(path, 'utf8'))
+    if (android === true) {
+      if (data.android !== true) return []
+      // Respect a saved opt-out even when gateway refresh has failed.
+      const prefs = require('node:path').join(require('node:path').dirname(path), 'preferences.json')
+      const info = await fs.lstat(prefs)
+      if (!info.isFile() || info.size > 131072 ||
+          JSON.parse(await fs.readFile(prefs,'utf8')).android !== true) return []
+    }
     const age = Date.now() - data.writtenAt
     if (data.version !== 1 || !Number.isFinite(age) || age < -5000 || age > 105000 ||
         !Array.isArray(data.cards) || data.cards.length > 1000) return []

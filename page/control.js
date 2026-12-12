@@ -1,6 +1,6 @@
 const uiToken=document.currentScript.dataset.uiToken
 const el = id => document.getElementById(id)
-const fields = ['mask','balances','includeNew','keptOnly']
+const fields = ['mask','balances','includeNew','keptOnly','android']
 let data, modelView = false, busy = false, reload = false
 const collapsed = new Set()
 function node(parent, tag, text, style) {
@@ -129,7 +129,7 @@ function draw(next) {
   const size=data.cards?.length || 0
   const links={
     waiting:'等待 Kettu 退出 · 从托盘退出后会自动接入，无需点击同步',
-    upgrade:'检测到旧版接入 · 需升级才能去重',
+    upgrade:'检测到旧版接入 · 升级后可同步到 Android',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'自动接入未完成，请检查安装目录权限后重试',
     ready:'未接入 · 已识别 Kettu 0.1.65',installed:'已接入 · 在 Kettu「用量 → 套餐限额」查看',
@@ -154,6 +154,9 @@ function draw(next) {
   el('unit').value=prefs.windowSecs%60===0?'60':'1'
   el('span').value=prefs.windowSecs/Number(el('unit').value)
   for(const key of fields) el(key).checked=prefs[key]
+  el('android').disabled=false
+  el('phoneStatus').textContent=!prefs.android?'已关闭':!connected?'等待电脑端接入':
+    data.error?'等待同步成功':'已启用 · 手机端选择这台电脑或「全部」'
   for(const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',b.dataset.mode===prefs.mode)
   el('foot').textContent=(data.writtenAt?'上次读取 '+new Date(data.writtenAt).toLocaleTimeString()+' · ':'')+'每 30 秒更新一次。保留 Kettu 原有账号，汇总卡单独计数。'
   reload=false

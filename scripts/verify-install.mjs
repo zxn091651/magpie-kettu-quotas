@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { manager } from '../adapter/manage.mjs'
-import { adapted, previousAdapted, original, sha } from '../adapter/archive.mjs'
+import { adapted, previousAdapted, desktopAdapted, original, sha } from '../adapter/archive.mjs'
 
 const home=await mkdtemp(join(tmpdir(),'magpie-kettu-install-'))
 try {
@@ -38,14 +38,15 @@ try {
   assert.equal(sha(await readFile(file)),original)
   if (process.argv[3]) {
     await copyFile(process.argv[3],file)
-    assert.equal(sha(await readFile(file)),previousAdapted)
+    const oldHash=sha(await readFile(file))
+    assert.ok([previousAdapted,desktopAdapted].includes(oldHash))
     const upgrade=manager(home,async()=>true,async()=>{
       if (running) throw Object.assign(Error('running'),{code:'KETTU_RUNNING'})
     })
     assert.equal((await upgrade.status()).state,'upgrade')
     running=true
     assert.equal(await upgrade.firstRun(),false)
-    assert.equal(sha(await readFile(file)),previousAdapted)
+    assert.equal(sha(await readFile(file)),oldHash)
     running=false
     assert.equal(await upgrade.firstRun(),true)
     assert.equal((await upgrade.status()).state,'installed')
@@ -53,7 +54,7 @@ try {
     assert.equal(sha(await readFile(file+'.magpie-0.1.65.bak')),original)
     await upgrade.change('restore')
     assert.equal(sha(await readFile(file)),original)
-    console.log('Upgrade 0.3.0 OK: wait, rebuild from original backup, restore')
+    console.log('Upgrade 0.3.x OK: wait, rebuild from original backup, restore')
   }
   await writeFile(file+'.magpie-0.1.65.bak','bad backup')
   assert.equal((await restarted.status()).state,'backup')

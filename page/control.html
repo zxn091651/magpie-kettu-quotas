@@ -30,12 +30,14 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 @media(max-width:650px){main{padding:16px 10px}section{padding:13px}.modes{grid-template-columns:1fr 1fr}.account{padding:10px 12px}.account label,.account .who{flex-basis:100%}#advanced small{display:none}.chips{flex-basis:100%}h1{font-size:19px}}
 </style></head>
 <body><main>
-<header><div><h1>Kettu 额度</h1><p>把 Magpie 的额度显示到 Kettu · v0.3.3</p></div>
+<header><div><h1>Kettu 额度</h1><p>把 Magpie 的额度显示到 Kettu · v0.4.0</p></div>
 <div class="tools"><span class="running" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
 <div class="tools"><button class="primary" id="install" disabled>同步到 Kettu</button><button id="restore" disabled>移除</button></div></div>
 <p id="syncInfo"></p>
+<div class="tools"><label><input type="checkbox" id="android" disabled>同步到已配对的 Android 设备</label><small id="phoneStatus"></small></div>
+<p class="tiny">开启后，本机配对的所有 Kettu Android 客户端均可查看选中的订阅额度和汇总。邮箱会遮挡，别名、套餐和重置时间可见。手机可能缓存上次读数。仅在信任所有已配对设备时开启。</p>
 <details id="details"><summary>接入说明与本机路径</summary>
 <p id="location"></p><p>插件首次启用会在 Kettu 完全退出后自动备份并修改匹配的 app.asar。显示「已接入」后打开 Kettu，在「用量 → 套餐限额」查看。移除时会还原原版文件，之后不会自动重新接入。</p>
 <p>仅支持本机 Windows Kettu 0.1.65 指定版本。自定义目录可在 Magpie 插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>
