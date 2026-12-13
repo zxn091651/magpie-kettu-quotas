@@ -27,6 +27,7 @@ export async function androidUsageReply(session,data,query) {
     }
     const native=data.result
     snapshot.agentKeys=await magpieAgentKeys(native)
+    snapshot.projectKeys=await magpieProjectKeys(native)
     const {summary,info}=magpieSummary(snapshot,query,snapshot.mode,native,magpiePrices)
     if(snapshot.mode==='magpie') return {...data,result:summary}
     if(info.blocked || summary.first==null) return data

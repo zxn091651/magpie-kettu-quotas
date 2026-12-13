@@ -8,6 +8,7 @@ import {usageOverview,chartBuckets,remoteTotals,androidAdjustments} from '../lib
 import {preferences} from '../lib/cards.mjs'
 import {magpieSummary} from '../adapter/usage.mjs'
 import {magpieAgentKeys} from '../adapter/agents.mjs'
+import {magpieProjectKeys} from '../adapter/projects.mjs'
 import {routeHints} from '../lib/routes.mjs'
 
 const start=Date.UTC(2026,11,13)
@@ -150,6 +151,43 @@ const turn=(session_id,model,input,at=start+5000)=>({
   session_id,at,model,input,output:0,cache_read:0,cache_write:0,cache_write_1h:0
 })
 const tokens=b=>b.input+b.output+b.cacheRead+b.cacheWrite
+test('same model and quarter retain separate projects without exposing paths in snapshots',async t=>{
+  const sessions=['first-session','second-session']
+  const projects=['D:/private/a','D:/private/b']
+  const native={sources:{},projects:projects.map((project,i)=>({project,scratch:!!i}))}
+  const records=sessions.map((s,i)=>({...turn(s,'demo',3),agent_id:'codex',project:projects[i],
+    output:5,cache_read:7,cache_write:4,cache_write_1h:1}))
+  const log=await file(t,sessions.map((s,i)=>line({agent:'codex',provider:'p'+i,native_session:s})).join('')+
+    line({native_session:'other',session:sessions[0],agent:'codex',model:'aux',kind:'guardian'})+
+    line({native_session:null,agent:'codex',response_id:'independent',model:'aux'}))
+  const {rows}=await logReader(log)()
+  const snap=reconcile(rows,records,now)
+  assert.equal(snap.buckets.filter(b=>b.state==='matched').length,2)
+  assert.doesNotMatch(JSON.stringify(snap),/private|first-session|second-session/)
+  const projectKeys=await magpieProjectKeys(native)
+  const query={from:start,to:now,dayStarts:[start,now]}
+  const prices={demo:{input:1,output:2,cacheRead:3,cacheWrite:4}}
+  for(const mode of ['smart','magpie']) {
+    const data={...snap,projectKeys,buckets:chartBuckets(snap,mode)}
+    const {summary}=magpieSummary(data,query,mode,native,prices)
+    assert.equal(summary.models.length,2)
+    assert.equal(summary.models.find(b=>b.model==='demo').requests,2)
+    const byProject=new Map(summary.projects.map(r=>[r.project,r]))
+    assert.equal(byProject.size,3)
+    assert.equal(tokens(byProject.get(projects[0])),38)
+    assert.equal(tokens(byProject.get(projects[1])),19)
+    assert.equal(byProject.get(projects[1]).scratch,true)
+    assert.equal(tokens(byProject.get(null)),19)
+    for(const field of ['cost','input','output','cacheRead','cacheWrite','requests','unpricedTokens']) {
+      const sum=rows=>rows.reduce((n,r)=>n+r[field],0)
+      assert.equal(sum(summary.projects),sum(summary.models))
+    }
+  }
+  const conflict=reconcile(rows,[...records,{...records[0],model:'unrelated',project:projects[1]}],now)
+  assert.equal(conflict.buckets.filter(b=>b.state==='matched'&&b.projectKey).length,2)
+  assert.ok(conflict.buckets.filter(b=>b.model==='aux').every(b=>!b.projectKey))
+})
+
 test('same model and time bucket preserve client identity, not provider labels or arbitrary names',async t=>{
   const agents=['codex','claude','claude-code','t3code','claude-desktop','magpie','private-client@example.com']
   const path=await file(t,agents.map((agent,i)=>line({agent,provider:'p'+i,response_id:'r'+i,

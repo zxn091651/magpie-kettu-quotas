@@ -139,7 +139,7 @@ try {
     const digest=s=>createHash('sha256').update(s).digest('hex').slice(0,32)
     const covered={...bucket,state:'covered',agent:digest('codex'),project:digest('test'),model:'native',
       input:50,output:0,reasoning:0,cacheRead:0,turns:1,cost:0.01}
-    const v2={...usage,version:2,mode:'smart',buckets:[{...bucket,state:'linked'},covered]}
+    const v2={...usage,version:2,mode:'smart',buckets:[{...bucket,state:'linked',local:true,projectKey:digest('test')},covered]}
     await writeFile(preferences,JSON.stringify({usage:true,chartMode:'smart'}))
     await writeFile(usagePath,JSON.stringify(v2))
     const clockHour=state.page.summary.clock[0].hour
@@ -151,6 +151,11 @@ try {
       assert.equal(state.page.summary[key].reduce((n,r)=>n+r.input,0),100,key)
     }
     assert.equal(native.days[0].input,50)
+    if(next) {
+      assert.equal(state.page.summary.projects[0].project,'test')
+      await writeFile(usagePath,JSON.stringify({...v2,buckets:[{...v2.buckets[0],projectKey:'/untrusted'}]}))
+      assert.equal(await readUsage(),null)
+    }
     covered.input=51
     await writeFile(usagePath,JSON.stringify(v2))
     await refresh()
@@ -197,6 +202,10 @@ try {
     await expectTotal(175) // local 50 + remote 100 + distinct gateway 25
     remoteReply=reply(40)
     await expectTotal(175) // retain the unmatched 60
+    if(next) {
+      assert.equal(state.page.summary.projects.find(r=>r.project==='/example').input,60)
+      assert.equal(state.page.summary.projects.find(r=>r.project===null).input,25)
+    }
     remoteReply=reply(120)
     await expectTotal(195) // remote-only 20 stays
     remoteReply=reply(100,'other-model')
@@ -204,12 +213,18 @@ try {
     remoteReply=reply(100)
     entries.b={...entries.a,projectPath:'local'}
     await expectTotal(275) // ambiguous owner
+    if(next) assert.equal(state.page.summary.projects.find(r=>r.project===null).input,125)
     delete entries.b
     hosts=[remote]
     state.hostFilter=remote
     await expectTotal(100)
     remoteReply=reply(40)
     await expectTotal(100)
+    if(next) {
+      remoteReply.projects=[{...base,input:40,project:'/example',scratch:false}]
+      await expectTotal(100)
+      assert.equal(state.page.summary.projects.filter(r=>r.project==='/example').reduce((n,r)=>n+r.input,0),100)
+    }
     remoteReply=reply(40,'different-model')
     await expectTotal(140)
     state.hostFilter='this-computer'
@@ -484,6 +499,16 @@ try {
     const merged=await project(android,{...message,result:overlap},query)
     assert.equal(merged.result.models.length,1)
     assert.equal(merged.result.models[0].agentId,'codex')
+    const knownProject={...overlap,projects:[{...overlap.projects[0],project:'work',scratch:true}]}
+    await store({...chart,buckets:[{...row,state:'matched',projectKey:hash('work')},{...covered,project:hash('work')}]})
+    const inherited=await project(android,{...message,result:knownProject},query)
+    assert.notEqual(inherited.result,knownProject)
+    assert.equal(inherited.result.projects[0].project,'work')
+    assert.equal(inherited.result.projects[0].scratch,true)
+    await store({...chart,buckets:[{...row,projectKey:hash('desktop-only')}]})
+    const privateResult=await project(android,message,query)
+    assert.equal(privateResult.result.projects[0].project,null)
+    assert.doesNotMatch(JSON.stringify(privateResult),/desktop-only|projectKey/)
     await store({...chart,buckets:[row,{...row,client:'claude-code'},{...row,client:'unknown-private'}]})
     const split=(await project(android,{...message,result:overlap},query)).result
     assert.equal(split.sources.codex,'kettu')

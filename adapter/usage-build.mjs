@@ -60,9 +60,13 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     summary=replace(summary,'magpieAgentId(snapshot,b)',"'Magpie'")
     summary=replace(summary,"Object.fromEntries([...agents].map(id=>[id,'log']))","first===null?{}:{Magpie:'log'}")
     summary=replace(summary,'agents:[...agents]',"agents:first===null?[]:['Magpie']")
+    summary=replace(summary,'const label=magpieProject(snapshot,b,covered)\n      group(projects,agentId,JSON.stringify(label.project),label,part)',
+      'const project=covered?b.project:null\n      group(projects,agentId,project,{project,scratch:false},part)')
   }
   if(version==='0.1.68') {
-    summary=source('./agents.mjs').replace(/^export /gm,'')+'\n'+summary
+    summary=(source('./agents.mjs')+'\n'+source('./projects.mjs')).replace(/^export /gm,'')+'\n'+summary
+    reader=replace(reader,"if(b.state==='covered') {",
+      "if(b.projectKey!==undefined && (b.local!==true || typeof b.projectKey!=='string' || !/^[a-f0-9]{32}$/.test(b.projectKey))) return null\n      if(b.state==='covered') {")
     // Do not change the output of older, independently verified builds.
     const lifetime=v=>'Math.max(105000,(Number.isInteger('+v+'.syncSeconds)&&'+v+'.syncSeconds>=1&&'+v+'.syncSeconds<=86400?'+v+'.syncSeconds*1000:0)+45000)'
     reader=replace(reader,"prefs.usage!==true || prefs.chartMode==='native'","prefs.usage!==true")
@@ -113,9 +117,10 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     hooks=replace(hooks,'const selection=z.getState()', 'const selection=background?null:z.getState()')
     hooks=replace(hooks,'snapshot=await window.kettu.magpieUsage()', 'snapshot=background??await window.kettu.magpieUsage()')
     hooks=replace(hooks,'if(!snapshot) return null','if(!snapshot || (!background && snapshot.previewOnly)) return null')
-    hooks=replace(hooks,'...snapshot,owners,buckets,target','...snapshot,owners,buckets,target,peers')
+    hooks=replace(hooks,'{host,agent:s.agentId}','{host,agent:s.agentId,path:s.projectPath,scratch:s.scratch}')
+    hooks=replace(hooks,'...snapshot,owners,buckets,target','...snapshot,owners,buckets,target,peers,links')
     hooks=replace(hooks,'const {summary,info}=magpieSummary(',
-      'snapshot={...snapshot,agentKeys:await magpieAgentKeys(native)}\n    const {summary,info}=magpieSummary(')
+      'snapshot={...snapshot,agentKeys:await magpieAgentKeys(native),projectKeys:await magpieProjectKeys(native,snapshot.links,replies)}\n    const {summary,info}=magpieSummary(')
     hooks=replace(hooks,'if(!removed) { buckets.push(b); continue }',
       'if(!removed) { buckets.push(b); continue }\n    snapshot.onOverlap?.(b,rest)')
     hooks=replace(hooks,'const host=snapshot.target','try { magpieRemotePreview(snapshot,query,replies) } catch {}\n  const host=snapshot.target')

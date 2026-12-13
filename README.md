@@ -1,6 +1,8 @@
-# Magpie · Kettu用量额度同步 0.5.3
+# Magpie · Kettu用量额度同步 0.5.4
 
-**两项 Android 同步默认关闭。** 首次从 0.5.2 或更早版本升级时，两项都会关闭一次。旧版可能自动写入开启状态，无法判断是否由用户选择。请在「连接 → Kettu App (Android)」分别勾选需要的项目。以后重启会保留选择。已经接入正式版 0.5.2 的用户无需重新接入 Kettu。
+**项目归属修复**　使用 Windows Kettu 0.1.68 的用户从 0.5.2 或 0.5.3 升级时，请保留原版备份，从托盘完全退出 Kettu 并确认重新接入。重新打开「用量 → 明细 → 项目」即可查看按会话归类的历史用量。使用过单次兼容的用户，请先用旧版插件移除试验接入。
+
+**两项 Android 同步默认关闭。** 首次从 0.5.2 或更早版本升级时，两项都会关闭一次。旧版可能自动写入开启状态，无法判断是否由用户选择。请在「连接 → Kettu App (Android)」分别勾选需要的项目。以后重启会保留选择。
 
 勾选后，所有已配对的 Android 设备都能收到所选数据。套餐额度遮挡邮箱，别名可能可见。用量包括全部网关的模型与用量汇总，含远程及未归属调用。手机同步关闭时，桌面用量对照仍会通过 Kettu 的配对连接读取在线电脑的模型汇总。
 
@@ -69,7 +71,8 @@
 - 远端返回汇总，缺少逐笔请求编号。远端去重只处理能唯一匹配远程电脑的调用，按电脑、智能体、模型总量和本地日期用量限制扣减，输入、输出、缓存读写分别计算，保留远端原生记录和网关超出部分。属于估算，未加载的历史会话、跨日、不同步的筛选时间段及同一会话切换供应商时可能漏配或误配。
 - Windows Kettu 0.1.68 和通过它取数的 Android 用量图表，按已匹配的 Kettu 轮次及网关记录的客户端区分 Codex、Claude Code 等智能体。只有客户端和会话均无法识别的调用才归入「未识别客户端」。同一模型可以由多个智能体使用，不按模型名或供应商推断客户端。0.1.67 仍沿用原先的 Magpie 分组。
 - 从上一版 0.5.2 测试包升级，需完全退出 Windows Kettu 0.1.68 并确认重新接入。接入后重新打开 Kettu，在手机用量页刷新。单选未接入的远程主机时，手机仍由该主机直接提供统计。
-- 补入的数据归入未分配项目。Kettu 图表中的请求数会合计原生记录数与补入的 API 次数，二者粒度不同。在插件页可分别查看。Kettu 用量页导出可能包含所选统计。不会创建智能体、修改路由或写入 Kettu 用量数据库。
+- Windows Kettu 0.1.68 的「明细 → 项目」保留原生项目。替换记录按对应轮次归类，其他调用按唯一匹配的会话归类。远程调用使用桌面已加载的远程会话，仅匹配到电脑或模型时仍显示「无项目」。同一模型可以计入不同项目。网关分组只保存本机项目的截短 SHA-256 摘要。Android 仅匹配该次原生响应已有的项目，桌面会话路径不会随网关数据发送。
+- Kettu 图表中的请求数会合计原生记录数与补入的 API 次数，二者粒度不同。在插件页可分别查看。Kettu 用量页导出可能包含所选统计。不会创建智能体、修改路由或写入 Kettu 用量数据库。
 
 ## 统计规则
 
@@ -88,7 +91,7 @@
 
 **Windows integration notice**　This unofficial plugin offers automatic integration only for verified Windows Kettu SHA-256 hashes. An unverified build requires a separate, one-time manual opt-in and structural checks. The one-time build opt-in is never saved. Both paths require Kettu to be closed and a local confirmation before writing. Only an explicit Yes allows it to back up and modify the matching `resources/app.asar`, including the device session module. Desktop comparisons read local usage and summaries from online paired computers. Both Android sync options are off by default and reset once when upgrading from 0.5.2 or earlier. Users must opt in separately to share quota cards or whole-gateway usage summaries with all paired Kettu App (Android) clients. Usage includes remote and unattributed calls. Email addresses are masked but aliases may remain visible. To restore the backup, quit Kettu and choose **移除** on the plugin page before uninstalling.
 
-1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.3」。
+1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.4」。
 2. 已显示「已接入」时无需重启。需要接入时，请保存工作并从系统托盘完全退出一次，保持 Magpie 运行。插件每 5 秒检查一次，不会强制关闭 Kettu。
 3. 核对 Windows 弹窗中的安装路径，接受修改时选择「是」。取消后本次运行不会自动再次询问，可在插件页手动接入。在 Magpie 的「Magpie · Kettu用量额度同步」看到 **已接入** 后打开 Kettu，进入「用量 → 套餐限额」，选择「剩余」。
 

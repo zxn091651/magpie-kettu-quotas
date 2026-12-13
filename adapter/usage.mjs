@@ -1,4 +1,5 @@
 import {magpieAgentId} from './agents.mjs'
+import {magpieProject} from './projects.mjs'
 
 // Copied into the verified main process. No parameters or arbitrary paths.
 export async function readMagpieUsage() {
@@ -84,8 +85,8 @@ export function magpieSummary(snapshot,query,mode,native,prices,covered=false) {
       info.added+=requests
       info.tokens+=total
       group(models,agentId,model,{model},part)
-      const project=covered?b.project:null
-      group(projects,agentId,project,{project,scratch:false},part)
+      const label=magpieProject(snapshot,b,covered)
+      group(projects,agentId,JSON.stringify(label.project),label,part)
     }
     if(b.q>=bounds[0] && b.q<bounds.at(-1)) {
       let lo=0,hi=bounds.length-1
