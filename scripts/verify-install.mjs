@@ -61,7 +61,22 @@ try {
   assert.equal(prompts.length,2)
   assert.equal(sha(await readFile(file)),adapted)
   assert.equal(sha(await readFile(backup)),original)
+  // Simulate a clean resource replacement without a backup for this build.
+  // As with a real update, the old unrelated backup must be left intact.
+  await rm(backup)
+  await copyFile(process.argv[2],file)
+  running=true
+  assert.equal(await test.firstRun(),false)
+  assert.equal((await test.status()).previousVersion,version)
+  assert.equal((await test.status()).state,'waiting')
+  running=false
+  assert.equal(await test.firstRun(),true)
+  assert.equal((await test.status()).state,'installed')
+  assert.equal(sha(await readFile(file)),adapted)
+  assert.equal(prompts.length,3)
   await test.change('restore')
+  assert.equal(prompts.at(-1)[0],'restore')
+  await test.firstRun()
   assert.equal(prompts.at(-1)[0],'restore')
   assert.equal(sha(await readFile(file)),original)
   const restarted=manager(home,async()=>false,async()=>{throw Error('Should not retry after restore')})

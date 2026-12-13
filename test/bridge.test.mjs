@@ -1,15 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { runInNewContext } from 'node:vm'
 import { snapshot, report } from '../lib/cards.mjs'
-import { start, gateway } from '../lib/service.mjs'
+import { start as startService, gateway } from '../lib/service.mjs'
 import { magpieCards, useMagpieQuotas } from '../adapter/native.mjs'
 import { build } from '../adapter/archive.mjs'
 
+// A clean install now reads usage by default. Always isolate fixtures.
+const start=(options,adapter)=>startService({
+  usageDb:join(options.dir,'unused.db'),usageLog:join(options.dir,'unused.jsonl'),...options
+},adapter)
 const now = Date.now()
 const later = new Date(now + 3600000).toISOString()
 const a = {provider:'codex',plan:'pro',user:'alpha@example.org',last:true,
@@ -158,6 +162,40 @@ test('expired page authorization reloads once and never loops or resubmits setti
   assert.deepEqual(paths,['./status','./status'])
 })
 
+test('cache save works without form submission and wins over an older status poll', async()=>{
+  const script=await readFile(new URL('../page/control.js',import.meta.url),'utf8')
+  const html=await readFile(new URL('../page/control.html',import.meta.url),'utf8')
+  assert.match(html,/<button type="button" id="cacheApply"/)
+  const elements={},main={},requests=[]
+  const context={document:{currentScript:{dataset:{uiToken:'demo'}},querySelector:()=>main,
+    getElementById(id){return elements[id]??={setAttribute(){},click(){return this.onclick()}}}},
+    setTimeout(){},fetch(url,options){return new Promise(resolve=>requests.push({url,options,resolve}))}}
+  runInNewContext(script,context)
+  runInNewContext('data={prefs:{keptOnly:true,syncSeconds:30}};draw=next=>{data=next;cacheControls()}',context)
+  const field=elements.syncSeconds
+  field.valueAsNumber=45
+  field.oninput()
+  const saving=elements.cacheApply.click()
+  assert.equal(requests[1].url,'./settings')
+  assert.equal(JSON.parse(requests[1].options.body).syncSeconds,45)
+  const response=syncSeconds=>({ok:true,status:200,json:async()=>({prefs:{syncSeconds,keptOnly:true}})})
+  requests[1].resolve(response(45))
+  await saving
+  requests[0].resolve(response(30))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(field.value,45)
+  assert.match(elements.cacheHelp.textContent,/已保存.*45/)
+  assert.equal(main.inert,false)
+  field.valueAsNumber=17
+  field.oninput()
+  field.onkeydown({key:'Enter',preventDefault(){}})
+  assert.equal(JSON.parse(requests[2].options.body).syncSeconds,17)
+  requests[2].resolve({ok:false,status:400})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(elements.cacheHelp.textContent,/重试/)
+  assert.equal(elements.cacheApply.disabled,false)
+})
+
 test('automatic sync switches from cached to fresh requests and writes the new reading', async t => {
   const dir=await mkdtemp(join(tmpdir(),'magpie-sync-'))
   const calls=[]
@@ -168,7 +206,7 @@ test('automatic sync switches from cached to fresh requests and writes the new r
   await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
   let tick
   t.mock.method(globalThis,'setInterval',(fn,ms)=>{
-    assert.equal(ms,30000)
+    assert.equal(ms,15000)
     tick=fn
     return undefined
   })
@@ -187,6 +225,195 @@ test('automatic sync switches from cached to fresh requests and writes the new r
   const path='/v1/magpie/quotas'
   assert.deepEqual(calls,[path+'?kept=1',path+'?kept=1',path,path])
   assert.equal(JSON.parse(await readFile(app.file,'utf8')).cards[0].limits[0].usedPercent,4)
+})
+
+test('one interval updates quota and local usage together, including when gateway fails', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-interval-'))
+  const timers=new Map(), calls=[]
+  let clock=Date.now(), fail=false
+  t.mock.method(Date,'now',()=>clock)
+  t.mock.method(globalThis,'setInterval',(fn,ms)=>{timers.set(fn,ms);return fn})
+  t.mock.method(globalThis,'clearInterval',fn=>timers.delete(fn))
+  const gateway=createServer((req,res)=>{
+    calls.push(req.url)
+    if(fail) res.writeHead(503)
+    res.end(JSON.stringify([a]))
+  })
+  await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve))
+  const usageLog=join(dir,'usage.jsonl')
+  const entry=n=>JSON.stringify({t:new Date(clock).toISOString(),status:200,in:n,model:'demo',client_ip:'127.0.0.1'})+'\n'
+  await writeFile(usageLog,entry(10))
+  await writeFile(join(dir,'preferences.json'),JSON.stringify({usage:false,cacheSeconds:60,chartMode:'magpie'}))
+  const openApp=()=>start({dir,usageLog,usageDb:join(dir,'unused.db'),port:0,magpieUrl:'127.0.0.1:'+gateway.address().port},
+    {status:async()=>({state:'installed'})})
+  let app=await openApp()
+  t.after(async()=>{await app.close();gateway.close();await rm(dir,{recursive:true,force:true})})
+  await app.ready
+  const url='http://127.0.0.1:'+app.port
+  const html=await (await fetch(url)).text()
+  const headers={'X-UI-Token':html.match(/data-ui-token="([a-z0-9]+)"/)[1]}
+  const patch=body=>fetch(url+'/settings',{headers,method:'POST',body:JSON.stringify(body)})
+  const intervals=()=>[...timers.values()]
+  assert.deepEqual(intervals(),[15000])
+  assert.doesNotMatch(html,/id="usage"|启用对照统计|Magpie 缓存同步间隔/)
+  const current=async()=>(await fetch(url+'/status',{headers})).json()
+  const first=await current()
+  assert.equal(first.prefs.usage,true)
+  assert.equal(first.prefs.syncSeconds,15)
+  assert.equal((await fetch(url+'/status?revision='+first.revision,{headers})).status,204)
+  assert.equal(first.usageStats.periods[1].overall.magpie.tokens,10)
+  for(const syncSeconds of [0,-1,1.5,86401,'60',null])
+    assert.equal((await patch({syncSeconds})).status,400)
+  assert.equal(calls.length,1)
+  assert.equal((await patch({syncSeconds:1})).status,200)
+  assert.deepEqual(intervals(),[1000])
+  const [quota]=timers.keys()
+  await Promise.all([quota(),quota()])
+  assert.equal(calls.length,3)
+  assert.ok(calls.every(url=>url.endsWith('?kept=1')))
+  await patch({keptOnly:false})
+  assert.deepEqual(intervals(),[1000])
+  assert.equal(calls.at(-1),'/v1/magpie/quotas')
+  await patch({keptOnly:true})
+  assert.deepEqual(intervals(),[1000])
+  await patch({syncSeconds:300})
+  assert.deepEqual(intervals(),[300000])
+  const before=calls.length
+  const read=async()=>JSON.parse(await readFile(app.file,'utf8'))
+  const original=await read()
+  clock+=300000
+  await writeFile(usageLog,entry(12),{flag:'a'})
+  await [...timers.keys()][0]()
+  const updated=await read()
+  assert.equal(calls.length,before+1)
+  assert.equal(updated.syncSeconds,300)
+  assert.equal(updated.writtenAt,clock)
+  assert.equal(updated.cards.length,original.cards.length)
+  assert.equal(updated.cards[0].readAt,clock)
+  assert.equal((await current()).usageStats.periods[1].overall.magpie.tokens,22)
+  fail=true
+  clock+=300000
+  await writeFile(usageLog,entry(23),{flag:'a'})
+  await [...timers.keys()][0]()
+  assert.equal((await read()).writtenAt,updated.writtenAt)
+  assert.equal((await current()).usageStats.periods[1].overall.magpie.tokens,45)
+  assert.equal(JSON.parse(await readFile(join(dir,'chart-data.json'),'utf8')).writtenAt,clock)
+  await app.close()
+  assert.equal(timers.size,0)
+  fail=false
+  app=await openApp()
+  await app.ready
+  assert.deepEqual(intervals(),[300000])
+})
+
+async function quotaFixture(t, replies, blockFile=false) {
+  const dir=await mkdtemp(join(tmpdir(),'magpie-retry-'))
+  if(blockFile) await mkdir(join(dir,'cards.json'))
+  const calls=[]
+  const upstream=createServer((req,res)=>{
+    calls.push(req.url)
+    const reply=replies.shift()
+    if(typeof reply==='number') { res.writeHead(reply); res.end() }
+    else res.end(reply ?? JSON.stringify([a]))
+  })
+  await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
+  const app=await start({dir,port:0,magpieUrl:'127.0.0.1:'+upstream.address().port},
+    {status:async()=>({state:'installed'})})
+  t.after(async()=>{await app.close();upstream.close();await rm(dir,{recursive:true,force:true})})
+  await app.ready
+  const url='http://127.0.0.1:'+app.port
+  const html=await (await fetch(url)).text()
+  const headers={'X-UI-Token':html.match(/data-ui-token="([a-z0-9]+)"/)[1]}
+  const status=async(path='status')=>(await fetch(url+'/'+path,{headers,method:path==='status'?'GET':'POST'})).json()
+  return {app,calls,status,dir}
+}
+
+test('desktop checks continue independently of long cache intervals and stop at shutdown',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-watch-'))
+  await writeFile(join(dir,'preferences.json'),JSON.stringify({syncSeconds:86400}))
+  const timers=new Map()
+  t.mock.method(globalThis,'setInterval',(fn,ms)=>{timers.set(ms,fn);return ms})
+  t.mock.method(globalThis,'clearInterval',ms=>timers.delete(ms))
+  let calls=0, checks=0
+  const gateway=createServer((req,res)=>{calls++;res.end(JSON.stringify([a]))})
+  await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve))
+  t.after(async()=>{gateway.close();await rm(dir,{recursive:true,force:true})})
+  const app=await start({dir,port:0,autoConnect:true,magpieUrl:'127.0.0.1:'+gateway.address().port},
+    {firstRun:async()=>{checks++;return true}})
+  try {
+    await app.ready
+    assert.equal(checks,1)
+    assert.ok(timers.has(86400000))
+    timers.get(15000)()
+    assert.equal(checks,2)
+    assert.equal(calls,1)
+  } finally {await app.close()}
+  assert.equal(timers.size,0)
+})
+
+test('cold start retries incomplete cache and transient HTTP errors, then clears the status', async t=>{
+  const {status,calls}=await quotaFixture(t,['{',503])
+  const first=await status()
+  assert.equal(first.retrying,true)
+  assert.match(first.error,/不完整/)
+  assert.equal(first.writtenAt,undefined)
+  const deadline=Date.now()+8000
+  let result=first
+  while(result.retrying && Date.now()<deadline) {
+    await new Promise(resolve=>setTimeout(resolve,100))
+    result=await status()
+  }
+  assert.deepEqual(calls,Array(3).fill('/v1/magpie/quotas?kept=1'))
+  assert.equal(result.error,'')
+  assert.equal(result.retrying,false)
+  assert.equal(result.cards.length,1)
+})
+
+test('bounded failures keep the last snapshot and the next normal success resets retry state',async t=>{
+  let tick
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn})
+  const {app,status}=await quotaFixture(t,[null,503,503,503,null,503])
+  const initial=await readFile(app.file,'utf8')
+  for(const retrying of [true,true,false]) {
+    await tick()
+    const state=await status()
+    assert.equal(state.retrying,retrying)
+    assert.match(state.error,/503/)
+    assert.equal(state.cards.length,1)
+    assert.equal(await readFile(app.file,'utf8'),initial)
+  }
+  await tick()
+  assert.equal((await status()).error,'')
+  await tick()
+  assert.equal((await status()).retrying,true)
+})
+
+test('authentication, rate limits and manual requests do not trigger quick retries', async t=>{
+  let tick
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn})
+  const {status,calls}=await quotaFixture(t,[403,null,429,null,503])
+  const blocked=await status()
+  assert.equal(blocked.retrying,false)
+  assert.match(blocked.error,/密钥/)
+  await tick()
+  await tick()
+  const limited=await status()
+  assert.equal(limited.retrying,false)
+  assert.match(limited.error,/429/)
+  await tick()
+  const manual=await status('refresh')
+  assert.equal(manual.retrying,false)
+  assert.match(manual.error,/503/)
+  assert.equal(calls.at(-1),'/v1/magpie/quotas')
+})
+
+test('snapshot write failures are distinct from gateway failures and leave no temporary file',async t=>{
+  const {status,dir}=await quotaFixture(t,[],true)
+  const result=await status()
+  assert.equal(result.retrying,false)
+  assert.match(result.error,/快照/)
+  assert.doesNotMatch(result.error,/网关/)
+  assert.deepEqual((await readdir(dir)).sort(),['cards.json','preferences.json'])
 })
 
 test('Kettu rereads every 15 seconds while mounted and stops on leaving Usage', async t=>{
@@ -220,11 +447,13 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
     res.end(JSON.stringify({data:[a,b]}))
   })
   await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
-  const opts={dir,port:0,magpieUrl:'http://127.0.0.1:'+upstream.address().port,magpieApiKey:'test-only'}
+  const opts={dir,port:0,magpieUrl:'http://127.0.0.1:'+upstream.address().port,magpieApiKey:'test-only',
+    usageLog:join(dir,'test.jsonl'),usageDb:join(dir,'missing.db')}
   const actions=[]
   const app=await start({...opts,autoConnect:true},{
     status:async()=>({state:'ready'}), firstRun:async()=>{actions.push('first');return true},
     change:async action=>{actions.push(action);return 'tested'},
+    tryCompatibility:async hash=>{actions.push(hash);return 'single attempt'},
   })
   t.after(async()=>{await app.close();upstream.close();await rm(dir,{recursive:true,force:true})})
   await app.ready
@@ -265,4 +494,158 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
   assert.equal((await fetch(url+'/adapter/restore',{method:'POST',headers:confirmed})).status,200)
   // Every successful gateway sync checks for a replaced Kettu build.
   assert.deepEqual(actions,['first','first','first','restore','first'])
+  const trial=url+'/adapter/try', hash='a'.repeat(64)
+  const attempt=extra=>fetch(trial,{method:'POST',headers:{...confirmed,...extra}})
+  const consent={'X-Trial-Consent':'once','X-Trial-Hash':hash}
+  for(const headers of [{},{'X-Trial-Hash':hash},{...consent,'X-Trial-Hash':'invalid'},
+    {...consent,'X-Action-Confirm':''},{...consent,Origin:'https://example.org'}]) {
+    assert.equal((await attempt(headers)).status,403)
+  }
+  assert.equal(actions.includes(hash),false)
+  assert.equal((await (await attempt(consent)).json()).notice,'single attempt')
+  assert.equal((await attempt({})).status,403)
+  await fetch(url+'/settings',{headers,method:'POST',body:JSON.stringify({trialHash:hash,experimental:true,canTry:true})})
+  assert.doesNotMatch(await readFile(join(dir,'preferences.json'),'utf8'),/trialHash|experimental|canTry/)
+  assert.equal(actions.filter(x=>x===hash).length,1)
+  const path=join(dir,'usage-preview.json')
+  assert.equal(status.prefs.usage,true)
+  assert.equal(status.prefs.android,true)
+  assert.equal(status.prefs.androidUsage,true)
+  assert.equal(status.prefs.androidAll,true)
+  assert.equal(JSON.parse(await readFile(join(dir,'preferences.json'),'utf8')).androidAll,true)
+  assert.doesNotMatch(html,/id="androidAll"|包含全部网关用量/)
+  await assert.rejects(readFile(path),{code:'ENOENT'})
+  await writeFile(opts.usageLog,JSON.stringify({t:new Date().toISOString(),status:200,in:33,session:'hidden'})+'\n')
+  for(const usage of [true,false]) {
+    const resp=await fetch(url+'/settings',{headers,method:'POST',body:JSON.stringify({usage})})
+    assert.equal(resp.status,200)
+    const {usageStats}=await resp.json()
+    if(usage) {
+      assert.doesNotMatch(JSON.stringify(usageStats),/hidden|session/)
+      assert.equal(usageStats.periods[1].overall.magpie.tokens,33)
+      const chartPath=join(dir,'chart-data.json')
+      // Smart mode must fall back to Kettu if the native database is missing.
+      await assert.rejects(readFile(chartPath),{code:'ENOENT'})
+      for(const chartMode of ['magpie','native','magpie']) {
+        const updated=await fetch(url+'/settings',{headers,method:'POST',body:JSON.stringify({chartMode})})
+        assert.equal((await updated.json()).prefs.chartMode,chartMode)
+        if(chartMode==='native') await assert.rejects(readFile(chartPath),{code:'ENOENT'})
+        else {
+          const chart=await readFile(chartPath,'utf8')
+          assert.doesNotMatch(chart,/hidden|session|records/)
+          assert.equal(JSON.parse(chart).buckets[0].input,33)
+        }
+      }
+    } else {
+      assert.equal(usageStats.periods[1].overall.magpie.tokens,33)
+      await fetch(url+'/settings',{headers,method:'POST',body:JSON.stringify({chartMode:'native'})})
+    }
+    await assert.rejects(readFile(path),{code:'ENOENT'})
+  }
+  await assert.rejects(readFile(join(dir,'chart-data.json')),{code:'ENOENT'})
+})
+
+test('a local timer reads appended gateway and Kettu rows, remote callbacks update only the comparison',async t=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {createHash}=await import('node:crypto')
+  const dir=await mkdtemp(join(tmpdir(),'magpie-periods-'))
+  const usageDb=join(dir,'usage.db'),usageLog=join(dir,'usage.jsonl'),hostsFile=join(dir,'hosts.json')
+  const db=new DatabaseSync(usageDb)
+  db.exec('CREATE TABLE usage (source,session_id,model,at,input,output,reasoning,cache_read,cache_write,cache_write_1h,cost,agent_id,project,turn)')
+  const id='a'.repeat(32)
+  await writeFile(hostsFile,JSON.stringify({hosts:[{id,addedAt:1}]}))
+  await writeFile(usageLog,'')
+  let tick,calls=0
+  t.mock.method(globalThis,'setInterval',(fn,ms)=>{assert.equal(ms,15000);tick=fn})
+  const gateway=createServer((req,res)=>{calls++;res.end('[]')})
+  await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve))
+  const app=await start({dir,usageLog,usageDb,hostsFile,port:0,magpieUrl:'127.0.0.1:'+gateway.address().port},
+    {status:async()=>({state:'installed',version:'0.1.68'})})
+  t.after(async()=>{await app.close();db.close();gateway.close();await rm(dir,{recursive:true,force:true})})
+  await app.ready
+  const url='http://127.0.0.1:'+app.port
+  const headers={'X-UI-Token':(await (await fetch(url)).text()).match(/data-ui-token="([a-z0-9]+)"/)[1]}
+  const get=async()=> (await (await fetch(url+'/status',{headers})).json()).usageStats
+  const now=Date.now()
+  db.prepare('INSERT INTO usage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run('kettu','a','neon',now,32,0,null,0,0,0,null,'agent','',1)
+  await writeFile(usageLog,JSON.stringify({t:new Date(now).toISOString(),model:'demo',client_ip:'127.0.0.1',status:200,in:25})+'\n',{flag:'a'})
+  await tick()
+  const {devices,writtenAt}=await get()
+  assert.equal(devices[0].periods[1].overall.native.tokens,32)
+  assert.equal(devices[0].periods[1].overall.magpie.tokens,25)
+  const peer=createHash('sha256').update(writtenAt+'|host|'+id).digest('hex').slice(0,32)
+  const to=new Date(now).setHours(24,0,0,0)
+  await writeFile(join(dir,'remote-usage.json'),JSON.stringify({writtenAt,ranges:[1,7,30,90].map(days=>({
+    to,from:new Date(to).setDate(new Date(to).getDate()-days),
+    devices:[{peer,rows:[['demo',days,0,days]]}]
+  }))}))
+  let stats
+  for(let i=0;i<50;i++){
+    await new Promise(resolve=>setTimeout(resolve,30))
+    stats=await get()
+    if(stats.devices[1].periods[90].comparison) break
+  }
+  assert.equal(stats.writtenAt,writtenAt)
+  for(const days of [1,7,30,90]) assert.equal(stats.devices[1].periods[days].comparison.total.native,days)
+  assert.equal(calls,2)
+})
+
+test('90-day gateway totals follow the single Android usage switch and persist across restarts',async t=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {createHash}=await import('node:crypto')
+  const dir=await mkdtemp(join(tmpdir(),'magpie-remote-test-'))
+  const usageDb=join(dir,'usage.db'), usageLog=join(dir,'usage.jsonl'), hostsFile=join(dir,'hosts.json')
+  const db=new DatabaseSync(usageDb)
+  db.exec('CREATE TABLE usage (source,session_id,model,at,input,output,reasoning,cache_read,cache_write,cache_write_1h,cost,agent_id,project,turn)')
+  db.close()
+  const id='1'.repeat(32), ip='192.168.241.188', seed=Date.now()
+  const at=seed-80*86400000, model='demo'
+  await writeFile(hostsFile,JSON.stringify({hosts:[{id,addresses:[{host:ip}],addedAt:1}]}))
+  await writeFile(usageLog,JSON.stringify({t:new Date(at).toISOString(),in:100,model,client_ip:ip,native_session:'remote',status:200})+'\n')
+  const peer=createHash('sha256').update(seed+'|host|'+id).digest('hex').slice(0,32)
+  const to=new Date(seed).setHours(24,0,0,0)
+  const from=new Date(to).setDate(new Date(to).getDate()-90)
+  await writeFile(join(dir,'remote-usage.json'),JSON.stringify({writtenAt:seed,from,to,
+    devices:[{peer,rows:[[model,80,100,120]],overlaps:[[Math.floor(at/900000),model,1,100,0,0,0,0,40,0,0,0]]}]}))
+  await writeFile(join(dir,'preferences.json'),JSON.stringify({usage:true,androidUsage:true,androidAll:false,android:false}))
+  const upstream=createServer((req,res)=>res.end('[]'))
+  await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
+  const open=()=>start({dir,port:0,usageLog,usageDb,hostsFile,magpieUrl:'127.0.0.1:'+upstream.address().port},
+    {status:async()=>({state:'installed',version:'0.1.68'})})
+  let app=await open()
+  t.after(async()=>{await app.close(); upstream.close(); await rm(dir,{recursive:true,force:true})})
+  async function request(patch) {
+    await app.ready
+    const url='http://127.0.0.1:'+app.port
+    const headers={'X-UI-Token':(await (await fetch(url)).text()).match(/data-ui-token="([a-z0-9]+)"/)[1]}
+    return (await fetch(url+(patch?'/settings':'/status'),{headers,...(patch?{method:'POST',body:JSON.stringify(patch)}:{})})).json()
+  }
+  for(const patch of [undefined,{androidUsage:false},{android:true},{androidUsage:true,androidAll:false}]) {
+    const state=await request(patch)
+    const active=!patch||patch.androidUsage===true
+    assert.equal(state.prefs.androidUsage,active)
+    assert.equal(state.prefs.androidAll,active)
+    if(active) {
+      assert.equal(state.phoneUsage.ninety,40)
+      assert.equal(state.phoneUsage.tokens,0)
+    } else assert.equal(state.phoneUsage,undefined)
+    assert.equal(state.usageStats.devices[1].periods[90].comparison.total.smart,120)
+    const all=state.usageStats.periods[90].overall
+    assert.equal(all.smart.tokens,120)
+    assert.equal(all.native.tokens,80)
+    assert.equal(all.magpie.tokens,100)
+    if(active) assert.equal(all.smart.tokens,state.phoneUsage.ninety+all.native.tokens)
+    assert.ok(!JSON.stringify(state).includes('overlaps'))
+    const chart=JSON.parse(await readFile(join(dir,'chart-data.json'),'utf8'))
+    assert.deepEqual(chart.androidRest,active?[[0,40,0,0,0]]:undefined)
+    assert.equal(chart.buckets[0].input,100)
+    const prefs=JSON.parse(await readFile(join(dir,'preferences.json'),'utf8'))
+    assert.equal(prefs.androidAll,active)
+    await app.close()
+    app=await open()
+    const reopened=await request()
+    assert.equal(reopened.prefs.androidUsage,active)
+    assert.equal(reopened.prefs.android,state.prefs.android)
+    if(!patch) assert.equal(reopened.prefs.android,false)
+  }
 })

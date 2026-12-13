@@ -12,8 +12,9 @@ const agent={id:'codex',name:'Codex',account:{email:data[1].user,label:'ChatGPT 
   limits:cards[1].limits,providers:[{id:'real',name:'Original'}]}
 const original={type:'response',id:1,result:[agent]}
 
-test('Android is opt-in and restricted to Android sessions',()=>{
-  assert.equal(preferences({}).android,false)
+test('quota sharing defaults on, respects opt-out and only applies to Android sessions',()=>{
+  assert.equal(preferences({}).android,true)
+  assert.equal(preferences({android:false}).android,false)
   assert.equal(preferences({android:'true'}).android,false)
   assert.equal(snapshot(data,{android:true}).android,true)
   for(const kind of ['desktop','web','ios',undefined])

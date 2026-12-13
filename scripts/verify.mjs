@@ -1,3 +1,4 @@
+import { chartAssets } from '../adapter/usage-build.mjs'
 // Verify against the user's original resources without launching Electron or changing any app files.
 import { readFile, writeFile, mkdtemp, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -5,8 +6,11 @@ import { join, basename } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext, Script } from 'node:vm'
 import assert from 'node:assert/strict'
+import {createHash,webcrypto} from 'node:crypto'
 import { archive, prepare } from '../adapter/archive.mjs'
 import { snapshot } from '../lib/cards.mjs'
+import { logReader, reconcile, pairedAddresses } from '../lib/usage.mjs'
+import { chartBuckets } from '../lib/dashboard.mjs'
 
 const dir=await mkdtemp(join(tmpdir(),'magpie-verify-'))
 try {
@@ -14,7 +18,8 @@ try {
   const {result,paths,target:{version}}=prepare(source)
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
-  const modern=version==='0.1.67'
+  const modern=chartAssets[version]
+  const next=version==='0.1.68'
   console.log('Kettu',version)
   const now=Date.now()
   const sample=process.argv[3] ? JSON.parse(await readFile(process.argv[3])) :
@@ -41,15 +46,334 @@ try {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
     const shared=patched.bytes(paths.plans).toString()
-    const labels=patched.bytes('out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    const labels=patched.bytes(next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
     function part(text,start,end) {
       const i=text.indexOf(start), j=text.indexOf(end,i)
       assert.ok(i>=0 && j>i,start)
       return text.slice(i,j)
     }
+    // Reproduce the exact Intl.ListFormat failure with the original footer.
+    const agents=patched.bytes(next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const lookup=runInNewContext(part(agents,'function re(e,n=null)','function Q(e,t)')+';re',{
+      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,c:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
+    function panelHarness(page) {
+      const jsx=(tag,props)=>({tag,props})
+      const ui=runInNewContext(part(page,'function Cn(e)','function wn(')+
+        part(page,'function Gr({page:e})','function Kr(')+
+        part(page,'function di({page:e',next?'F(i,`Alert02Icon`':'F(a,`Alert02Icon`')+';({footer:di,filter:Gr})',{
+        K:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Xt:()=>0,
+        rt:{getState:()=>({})},yt:()=>[],ot:lookup,li:()=>'',ui:()=>'',Q:{jsx,jsxs:jsx},
+        X:'icon',d:'i',J:fn=>fn({filters:{agent:'all'}}),Ur:'menu',Ut:'agentMark',x:'filter'})
+      return page=>({foot:ui.footer({page,agent:'all',unpriced:0}).props.children[2].props.children,
+        choices:ui.filter({page})?.props.choices})
+    }
+    const originalPage=archive(source).bytes(paths.usage).toString()
+    assert.throws(()=>panelHarness(originalPage)({summary:{sources:{Magpie:'log'}}}),/not a string|undefined/)
+    const patchedPage=patched.bytes(paths.usage).toString()
+    assert.doesNotMatch(patchedPage,/MagpieUsageBar|magpieMode|magpieTick/)
+    assert.equal(part(patchedPage,'function Hr(','function Ur('),part(originalPage,'function Hr(','function Ur('))
+    const renderPanel=panelHarness(patchedPage)
+    // Execute the patched store's actual day/hour/range refresh with a tiny fake IPC transport.
+    const host=patched.bytes('out/renderer/assets/'+modern.host).toString()
+    const start=new Date(now).setHours(0,0,0,0)
+    const range={from:start,to:start+3600000}
+    const bucket={q:start/900000,state:'extra',requests:1,input:100,output:10,
+      cacheRead:1000,cacheWrite:0,cacheWrite1h:0,model:'gpt-6.3-astra'}
+    const usage={mode:"magpie",writtenAt:now,version:1,db:true,buckets:[bucket,{...bucket,state:'matched'}]}
+    const usagePath=join(folder,'chart-data.json')
+    const preferences=join(folder,'preferences.json')
+    await writeFile(usagePath,JSON.stringify(usage))
+    let readUsage
+    runInNewContext(part(main,'handle("magpie:usage-chart"','handle("magpie:plan-quotas"'),{
+      handle:(_,arity,fn)=>{assert.equal(arity,0);readUsage=fn},
+      require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),
+    })
+    assert.equal(await readUsage(),null)
+    await writeFile(preferences,'{"usage":true,"chartMode":"magpie"}')
+    assert.equal((await readUsage()).buckets.length,2)
+    const base={input:50,output:0,cacheRead:0,cacheWrite:0,requests:1,turns:1,reasoning:0,
+      unpricedTokens:0,cost:0.01,cacheSaved:0,agentId:'codex'}
+    const native={agents:['codex'],sources:{codex:'kettu'},pricesAsOf:'2026-12-12',first:start,
+      projects:[],clock:[],days:[{...base,day:0}],models:[{...base,model:'native'}]}
+    const state={filters:{range:{kind:'1'},scope:'computer',model:null,project:null},generations:{figures:1}}
+    let hosts=[null]
+    const bounds=[start,start+3600000]
+    const context={crypto:webcrypto,TextEncoder,window:{kettu:{magpieUsage:readUsage}},z:{getState:()=>state,setState:x=>Object.assign(state,x)},
+      W:0,K:0,V:()=>hosts,hn:()=>'',H:()=>true,E:()=>start,D:()=>1,v:()=>0,re:()=>range,
+      ae:()=>range,ee:()=>({kind:'sameTime',range}),x:()=>bounds,te:()=>true,ie:()=>bounds,
+      b:()=>start,T:()=>[{from:start,offset:0}],gn:new Map(),C:async()=>native}
+    const refresh=runInNewContext(part(host,'var Bt=2e3,Vt=','var Gt=3e4')+
+      part(host,'async function Sn(e,t)','async function En(e)')+
+      host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')+';Cn',context)
+    for(const [mode,expected] of [['native',50],['smart',150],['magpie',200]]) {
+      await writeFile(preferences,JSON.stringify({usage:true,chartMode:mode}))
+      await writeFile(usagePath,JSON.stringify({...usage,mode,version:mode==='smart'?2:1,buckets:mode==='smart'?[bucket]:usage.buckets}))
+      await refresh()
+      assert.equal(state.error,null)
+      const ui=renderPanel(state.page)
+      const fallback=next?'未识别客户端':'Magpie'
+      if(mode!=='native') assert.ok(ui.foot.includes(fallback))
+      if(mode==='smart') assert.equal(ui.choices.find(c=>c.value===fallback).logo,null)
+      for(const result of [state.page.summary,state.page.hours.summary,state.page.sameTime])
+        assert.equal(result.days.reduce((sum,r)=>sum+r.input,0),expected)
+      if(mode==='smart') {
+        assert.equal(state.page.summary.clock[0].cacheRead,1000)
+        assert.ok(Math.abs(state.page.summary.models[1].cost-0.0016)<1e-10)
+      }
+    }
+    if(next) {
+      await writeFile(preferences,JSON.stringify({usage:true,chartMode:'smart'}))
+      await writeFile(usagePath,JSON.stringify({...usage,mode:'smart',version:2,buckets:
+        ['codex','claude-code','t3code','claude-desktop','untrusted@example.com'].map(client=>({...bucket,client}))}))
+      await refresh()
+      assert.equal(state.error,null)
+      const grouped=state.page.summary
+      assert.equal(grouped.days.find(r=>r.agentId==='codex').input,150)
+      assert.equal(grouped.agents.length,5)
+      assert.equal(grouped.sources.codex,'kettu')
+      assert.equal(grouped.sources['claude-code'],'log')
+      const ui=renderPanel(state.page)
+      for(const label of ['Claude Code','Codex','Claude Desktop','T3 Code','未识别客户端']) assert.ok(ui.foot.includes(label),label)
+      assert.doesNotMatch(JSON.stringify(grouped),/Magpie|untrusted/)
+    }
+    const digest=s=>createHash('sha256').update(s).digest('hex').slice(0,32)
+    const covered={...bucket,state:'covered',agent:digest('codex'),project:digest('test'),model:'native',
+      input:50,output:0,reasoning:0,cacheRead:0,turns:1,cost:0.01}
+    const v2={...usage,version:2,mode:'smart',buckets:[{...bucket,state:'linked'},covered]}
+    await writeFile(preferences,JSON.stringify({usage:true,chartMode:'smart'}))
+    await writeFile(usagePath,JSON.stringify(v2))
+    const clockHour=state.page.summary.clock[0].hour
+    native.projects=[{...base,project:'test',scratch:false}]
+    native.clock=[{...base,hour:clockHour}]
+    await refresh()
+    assert.equal(state.error,null)
+    for(const key of ['days','models','clock','projects']) {
+      assert.equal(state.page.summary[key].reduce((n,r)=>n+r.input,0),100,key)
+    }
+    assert.equal(native.days[0].input,50)
+    covered.input=51
+    await writeFile(usagePath,JSON.stringify(v2))
+    await refresh()
+    assert.equal(state.page.summary,native)
+    await writeFile(usagePath,JSON.stringify({...v2,version:1}))
+    assert.equal(await readUsage(),null)
+    await writeFile(preferences,JSON.stringify({usage:true,chartMode:'magpie'}))
+    await writeFile(usagePath,JSON.stringify(usage))
+    hosts=[null,'remote']
+    await refresh()
+    assert.equal(state.page.summary.days.reduce((sum,r)=>sum+r.input,0),200)
+    hosts=['remote']
+    state.hostFilter='remote'
+    await refresh()
+    assert.equal(state.page.summary.models.length,0)
+    state.hostFilter=null
+    // Use the actual renderer store and query code. Only the host transport
+    // and the session cache contents are fixtures.
+    const sessions=patched.bytes('out/renderer/assets/'+modern.sessions).toString()
+    assert.ok(sessions.includes('Y as X') && sessions.includes('var Y=x()((e,t)=>({byId:'))
+    const tray=patched.bytes('out/renderer/assets/'+modern.tray).toString()
+    assert.ok(tray.includes('x as rr'))
+    context.magpieHostOf=runInNewContext(part(tray,next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',next?'function tn(e)':'function en(e)')+';x')
+    const remote='a'.repeat(32)
+    const entries={a:{projectPath:'kettu-host:'+remote+':/example',agentId:'codex',acpSessionId:'remote-session'}}
+    context.magpieSessionStore={getState:()=>({byId:entries})}
+    const model=bucket.model
+    const additional={...bucket,output:0,cacheRead:0,state:'extra',candidate:digest(now+'|'+digest('remote-session'))}
+    const other={...additional,candidate:digest(now+'|'+digest('another')),input:25}
+    const combined={...usage,mode:'smart',version:2,buckets:[additional,other]}
+    await writeFile(preferences,JSON.stringify({usage:true,chartMode:'smart'}))
+    await writeFile(usagePath,JSON.stringify(combined))
+    let remoteReply
+    const reply=(n,name=model)=>({...native,days:[{...base,day:0,input:n}],models:[{...base,model:name,input:n}]})
+    context.C=async h=>{if(h===null)return native;if(!remoteReply)throw Error('offline');return remoteReply}
+    async function expectTotal(expected) {
+      await refresh()
+      assert.equal(state.error,null)
+      for(const result of [state.page.summary,state.page.hours.summary,state.page.sameTime])
+        for(const field of ['days','models']) assert.equal(result[field].reduce((s,r)=>s+r.input,0),expected,field)
+    }
+    hosts=[null,remote]
+    remoteReply=reply(100)
+    await expectTotal(175) // local 50 + remote 100 + distinct gateway 25
+    remoteReply=reply(40)
+    await expectTotal(175) // retain the unmatched 60
+    remoteReply=reply(120)
+    await expectTotal(195) // remote-only 20 stays
+    remoteReply=reply(100,'other-model')
+    await expectTotal(275)
+    remoteReply=reply(100)
+    entries.b={...entries.a,projectPath:'local'}
+    await expectTotal(275) // ambiguous owner
+    delete entries.b
+    hosts=[remote]
+    state.hostFilter=remote
+    await expectTotal(100)
+    remoteReply=reply(40)
+    await expectTotal(100)
+    remoteReply=reply(40,'different-model')
+    await expectTotal(140)
+    state.hostFilter='this-computer'
+    hosts=[null]
+    await expectTotal(50) // skip remote and unattributed network calls
+    const loopback={...other,candidate:undefined,local:true,input:15}
+    await writeFile(usagePath,JSON.stringify({...combined,buckets:[additional,other,loopback]}))
+    await expectTotal(65)
+    const remote2='b'.repeat(32)
+    entries.c={projectPath:'kettu-host:'+remote2+':/example',agentId:'codex',acpSessionId:'another'}
+    hosts=[remote2]
+    state.hostFilter=remote2
+    remoteReply=reply(20)
+    await expectTotal(25)
+    hosts=[null,remote,remote2]
+    state.hostFilter=null
+    await expectTotal(190) // 50 + 15 + max(100,20) + max(25,20)
+    await writeFile(usagePath,JSON.stringify(combined))
+    hosts=[null,remote]
+    remoteReply=null
+    await expectTotal(175) // failed remote must not consume the local gateway copy
+    console.log('Remote smart merge OK: shared, partial, independent, ambiguous, remote only and offline')
+    // Drive the whole pipeline from independent provider responses to the
+    // patched Kettu store. Each pair shares a model, session and response ID.
+    const log=join(dir,'suppliers.jsonl')
+    const lines=[]
+    for(const [session,left,right] of [['local',4,6],['remote-session',40,60],['another',10,15]]) {
+      for(const [provider,input] of [['first',left],['second',right]]) {
+        const line=JSON.stringify({provider,in:input,t:new Date(start).toISOString(),status:200,model,
+          client_ip:session==='local'?'127.0.0.1':'192.0.2.8',native_session:session,response_id:'test-'+session})
+        lines.push(line,line)
+      }
+    }
+    await writeFile(log,lines.join('\n')+'\n')
+    const feed=reconcile((await logReader(log)()).rows,[],now)
+    assert.equal(feed.repeats,6)
+    context.C=async h=>h===null?native:reply(h===remote?40:10)
+    for(const mode of ['smart','magpie']) {
+      const buckets=chartBuckets(feed,mode)
+      assert.equal(buckets.length,3)
+      assert.ok(buckets.every(b=>b.requests===2))
+      await writeFile(preferences,JSON.stringify({usage:true,chartMode:mode}))
+      await writeFile(usagePath,JSON.stringify({...combined,mode,buckets,version:mode==='smart'?2:1}))
+      for(const [filter,selected,total] of [
+        ['this-computer',[null],mode==='smart'?60:10],
+        [remote,[remote],100],[remote2,[remote2],25],
+        [null,[null,remote,remote2],mode==='smart'?185:135]
+      ]) {
+        state.hostFilter=filter
+        hosts=selected
+        await expectTotal(total)
+      }
+    }
+    console.log('Provider scopes OK: local 60, remote 100 and 25, all 185, gateway only 135')
+    // Two concurrent requests from one paired address, neither session loaded.
+    const ip='192.168.241.188'
+    const config=join(dir,'hosts.json')
+    await writeFile(config,JSON.stringify({hosts:[{id:remote,addresses:[{host:ip}],addedAt:start-1}]}))
+    const otherModel='claude-haiku-5-5'
+    await writeFile(log,[
+      {model,in:17728,out:14,cache_read:3840},
+      {model:otherModel,in:2,out:121,cache_write:18025,cache_write_1h:18025}
+    ].map((v,i)=>JSON.stringify({...v,t:new Date(start+i*12).toISOString(),agent:'codex',
+      client_ip:ip,via:'proxy',native_session:'background-'+i,status:200})).join('\n')+'\n')
+    const pair=reconcile((await logReader(log)()).rows,[],now,0,{},await pairedAddresses(config))
+    if(next) {
+      let commit
+      runInNewContext(part(main,'handle("magpie:device-usage"','handle("magpie:usage-chart"'),{
+        handle:(_,arity,fn)=>{assert.equal(arity,1);commit=fn},
+        require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),
+      })
+      let payload
+      context.window.kettu.magpieRemoteUsage=async data=>{payload=data}
+      context.getPreview=()=>payload
+      context.commitPreview=commit
+    }
+    const original={...base,input:17728,output:14,cacheRead:3840}
+    remoteReply={...native,days:[{...original,day:0}],models:[{...original,model}],sources:{codex:'log'}}
+    context.C=async h=>h===null?native:remoteReply
+    const modelTotals=async()=>{
+      await refresh()
+      assert.equal(state.error,null)
+      const totals={}
+      for(const r of state.page.summary.models)
+        totals[r.model]=(totals[r.model]??0)+r.input+r.output+r.cacheRead+r.cacheWrite
+      return totals
+    }
+    for(const mode of ['smart','magpie']) {
+      await writeFile(preferences,JSON.stringify({usage:true,chartMode:mode}))
+      await writeFile(usagePath,JSON.stringify({...combined,mode,androidUsage:true,androidAll:true,buckets:chartBuckets(pair,mode),version:mode==='smart'?2:1}))
+      hosts=[remote]
+      state.hostFilter=remote
+      assert.deepEqual(await modelTotals(),{[model]:21582,[otherModel]:18148})
+      if(next) {
+        const value=context.getPreview()
+        const rows=value.devices[0].rows
+        assert.equal(value.devices[0].overlaps.length,mode==='smart'?1:0)
+        assert.equal(rows.reduce((n,r)=>n+r[3],0),39730)
+        assert.equal(rows.reduce((n,r)=>n+r[1],0),21582)
+        assert.equal(JSON.stringify(value).includes(remote),false)
+        await context.commitPreview({}, {...value,from:start,to:new Date(start).setHours(24)})
+        const saved=JSON.parse(await readFile(join(folder,'remote-usage.json'),'utf8'))
+        assert.equal(JSON.stringify(saved.devices),JSON.stringify(value.devices))
+      }
+      if(mode==='smart') {
+        for(const r of [remoteReply.models[0],remoteReply.days[0]]) r.input+=100
+        assert.deepEqual(await modelTotals(),{[model]:21682,[otherModel]:18148})
+        for(const r of [remoteReply.models[0],remoteReply.days[0]]) r.input-=100
+      }
+      hosts=[null,remote]
+      state.hostFilter=null
+      assert.deepEqual(await modelTotals(),{[model]:21582,[otherModel]:18148,...(mode==='smart'?{native:50}:{})})
+      hosts=[null]
+      state.hostFilter='this-computer'
+      assert.deepEqual(await modelTotals(),mode==='smart'?{native:50}:{})
+    }
+    console.log('Paired IP fallback OK: two distinct background sessions, 39730 gateway tokens, native surplus retained')
+    if(next) {
+      // Leave the UI closed and filtered to the local machine. The scheduled
+      // remote check must still populate all four periods without changing it.
+      let stamp='1',reads=0,draws=0
+      Object.assign(context,{p:{getState:()=>[null,remote]},h:x=>x,m:x=>x,U:false,G:null,
+        Event,Y:()=>draws++,C:async(h,op,query)=>{
+          assert.equal(h,remote)
+          assert.equal(op,'usage.summary')
+          reads++
+          return {...remoteReply,days:[{...original,day:query.dayStarts.length-2}]}
+        }})
+      context.window.dispatchEvent=()=>{}
+      context.window.kettu.magpieRevision=async()=>[stamp,'1']
+      const tick=runInNewContext('magpieTick',context)
+      await tick()
+      for(let i=0;i<100 && !context.getPreview()?.ranges;i++) await new Promise(resolve=>setTimeout(resolve,10))
+      const batch=context.getPreview()
+      assert.equal(reads,4)
+      assert.equal(draws,0)
+      assert.equal(state.hostFilter,'this-computer')
+      assert.equal(batch.ranges.length,4)
+      await context.commitPreview({},batch)
+      const ranges=JSON.parse(await readFile(join(folder,'remote-usage.json'),'utf8')).ranges
+      assert.deepEqual(ranges.map(r=>Math.round((r.to-r.from)/86400000)),[1,7,30,90])
+      for(const range of ranges) assert.equal(range.devices[0].rows.reduce((n,r)=>n+r[3],0),39730)
+      context.U=true
+      await tick()
+      assert.equal(draws,1)
+      stamp='2'
+      await tick()
+      assert.equal(reads,4)
+      assert.equal(draws,1)
+      await writeFile(usagePath,JSON.stringify({...usage,writtenAt:now+1,mode:'magpie',version:1}))
+      stamp='3'
+      await tick()
+      assert.equal(draws,2)
+      context.C=async h=>h===null?native:remoteReply
+      console.log('Desktop cycle OK: local redraw, automatic remote 1/7/30/90 days, no feedback loop')
+    }
+    hosts=[null]
+    await writeFile(usagePath,JSON.stringify({...usage,writtenAt:now-120000}))
+    await refresh()
+    assert.equal(state.page.summary,native)
+    console.log('Usage preview OK: native, smart, gateway, prices, time bins, remote and expiry')
     assert.ok(shared.includes('export { ac as magpieNativeRings }'))
-    const scope=runInNewContext(part(labels,'var nS=','function cS(')+
-      part(labels,'function _S(','function vS(')+';({pe:$,te:_S})')
+    const scope=runInNewContext(part(labels,next?'var oS=':'var nS=',next?'function fS(':'function cS(')+
+      part(labels,'function _S(','function vS(')+(next?part(labels,'function xS(','function SS(')+';({pe:$,_:xS})':';({pe:$,te:_S})'))
     plans=runInNewContext(part(shared,'function Gs(','var Ks=')+
       part(shared,'var tc=6e4','var $=')+part(shared,'function uc(','function dc(')+
       part(shared,'var gc=7*Q','export{')+';({magpieNativeRings:ac,n:uc,r:vc})',scope)
@@ -107,6 +431,81 @@ try {
   const remote=patched.bytes(paths.remote).toString()
   new Script(remote)
   const mobile=remote.slice(remote.indexOf('async function readMagpieSnapshot('),remote.indexOf(sessionMarker))
+  if(next) {
+    assert.ok(remote.includes('method==="usage.summary" ? {magpieQuery:reqParams}'))
+    const project=runInNewContext(mobile+'\nmagpieAndroidReply',{
+      require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),TextEncoder})
+    const start=new Date(now).setHours(0,0,0,0),end=new Date(start).setHours(24)
+    const query={scope:'computer',from:start,to:end,dayStarts:[start,end],clock:{from:start,to:end,zones:[{from:start,offset:0}]}}
+    const row={state:'extra',local:true,client:'codex',model:'gpt-6.3-astra',q:Math.floor(now/900000),requests:1,
+      input:55,output:2,cacheRead:100,cacheWrite:0,cacheWrite1h:0}
+    const native={first:start,agents:['codex'],sources:{codex:'kettu'},days:[],models:[],projects:[],clock:[]}
+    const message={type:'response',id:42,result:native}
+    const android={device:{kind:'android'}}
+    const chart={writtenAt:now,androidUsage:true,version:2,db:true,mode:'smart',
+      buckets:[row,{...row,local:false,input:999},{...row,local:false,peer:'a'.repeat(32),clientAgent:'codex'}]}
+    const share=async prefs=>writeFile(join(folder,'preferences.json'),JSON.stringify({usage:true,chartMode:'smart',...prefs}))
+    const store=async snapshot=>writeFile(join(folder,'chart-data.json'),JSON.stringify(snapshot))
+    await store(chart)
+    await share({android:true})
+    assert.equal(await project(android,message,query),message)
+    await share({androidUsage:true})
+    assert.equal(await project({device:{kind:'ios'}},message,query),message)
+    assert.equal(await project(android,message,{...query,scope:'kettu'}),message)
+    const combined=await project(android,message,query)
+    assert.equal(combined.id,42)
+    for(const field of ['days','clock','models','projects']) {
+      assert.equal(combined.result[field].length,1)
+      assert.equal(combined.result[field][0].input,55)
+      assert.equal(combined.result[field][0].cacheRead,100)
+      assert.ok(combined.result[field][0].cost>0)
+    }
+    assert.equal(native.models.length,0)
+    const long={...query,from:start-89*86400000,dayStarts:Array.from({length:91},(_,i)=>start+(i-89)*86400000)}
+    const old={...row,local:false,q:row.q-80*96,input:12345}
+    const all={...chart,androidAll:true,androidRest:[[2,0,0,0,0]],buckets:[...chart.buckets,old]}
+    const input=async q=>(await project(android,message,q)).result.models[0].input
+    await store(all)
+    assert.equal(await input(long),55)
+    await share({androidUsage:true,androidAll:true})
+    assert.equal(await input(long),55+999+12345)
+    assert.equal(await input(query),55+999)
+    await store({...all,androidRest:[[2,10,0,0,0]]})
+    assert.equal(await input(long),55+999+12345+10)
+    await store(chart)
+    assert.equal(await input(long),55)
+    await share({androidUsage:true})
+    const hash=x=>createHash('sha256').update(x).digest('hex').slice(0,32)
+    const covered={...row,state:'covered',agent:hash('codex'),project:'',turns:0,reasoning:0,cost:null}
+    await store({...chart,buckets:[{...row,state:'matched'},covered]})
+    const overlap={...native}
+    for(const field of ['days','clock','models','projects'])
+      overlap[field]=combined.result[field].map(r=>({...r,agentId:'codex'}))
+    const merged=await project(android,{...message,result:overlap},query)
+    assert.equal(merged.result.models.length,1)
+    assert.equal(merged.result.models[0].agentId,'codex')
+    await store({...chart,buckets:[row,{...row,client:'claude-code'},{...row,client:'unknown-private'}]})
+    const split=(await project(android,{...message,result:overlap},query)).result
+    assert.equal(split.sources.codex,'kettu')
+    assert.equal(split.sources['claude-code'],'log')
+    assert.doesNotMatch(JSON.stringify(split),/Magpie|unknown-private/)
+    for(const key of ['days','models','clock','projects']) {
+      assert.equal(split[key].length,3)
+      assert.equal(split[key].find(r=>r.agentId==='codex').input,110)
+      assert.equal(split[key].find(r=>r.agentId==='claude-code').input,55)
+      assert.equal(split[key].find(r=>r.agentId==='未识别客户端').input,55)
+      assert.equal(overlap[key][0].input,55)
+    }
+    console.log('Agent attribution OK: native + gateway, desktop and Android, safe fallback')
+    for(const change of [{androidUsage:false},{writtenAt:now-120000}]) {
+      await store({...chart,...change})
+      assert.equal(await project(android,message,query),message)
+    }
+    await share({androidUsage:true,chartMode:'magpie'})
+    await store({...chart,mode:'magpie',version:1})
+    assert.equal((await project(android,message,query)).result.models[0].input,55)
+    console.log('Android usage OK: separate consent, native fallback, local and full 90-day totals, remote deductions, expiry')
+  }
   assert.ok(remote.includes('this.magpieFeed = androidQuotaFeed(this);'))
   assert.ok(remote.includes('this.magpieFeed?.stop();'))
   assert.ok(remote.includes('this.toDevice(this.magpieFeed?.project(data) ?? data)'))
@@ -144,5 +543,5 @@ try {
   assert.equal(messages.length,2)
   assert.equal(messages[1].event.status.providers,undefined)
   feed.stop()
-  console.log('Android projection OK: opt-in, 3 native + 1 Magpie, expiry')
+  console.log('Android projection OK: preference gate, 3 native + 1 Magpie, expiry')
 } finally {await rm(dir,{recursive:true,force:true})}

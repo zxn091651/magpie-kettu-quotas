@@ -10,7 +10,7 @@ async function run() {
   const input = await realpath(source)
   if (action === 'check') {
     const {target} = prepare(await readFile(input))
-    console.log('Kettu '+target.version+(target.structural?' 结构匹配，尚未实测':' 已验证构建')+'，未修改文件')
+    console.log('Kettu '+target.version+' 已验证构建，未修改文件')
     return
   }
   if (action === 'build') {

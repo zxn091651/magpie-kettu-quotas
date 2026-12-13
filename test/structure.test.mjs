@@ -4,7 +4,8 @@ import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { archive, prepare, sha } from '../adapter/archive.mjs'
-import { manager, backupFor } from '../adapter/manage.mjs'
+import { discover } from '../adapter/structure.mjs'
+import { manager, replaceArchive } from '../adapter/manage.mjs'
 
 // Synthetic bundles deliberately use unrelated filenames and local symbols.
 const paths={
@@ -72,20 +73,13 @@ function pack(files) {
   return Buffer.concat([head,...contents])
 }
 
-test('unknown build links named imports, renamed chunks, variables, hooks and a class declaration',()=>{
-  const raw=pack(fixture())
-  const {result,target,paths:found}=prepare(raw)
-  assert.deepEqual(found,paths)
-  assert.equal(target.version,'1.23.456')
-  assert.ok(target.structural)
-  assert.equal(sha(prepare(raw).result),target.adapted)
-  const get=key=>archive(result).bytes(paths[key]).toString()
-  assert.ok(get('main').includes('register("magpie:plan-quotas"'))
-  assert.ok(get('preload').includes('view.magpieQuotas = () => ask('))
-  assert.ok(get('usage').includes('visible.push(...useMagpieQuotas(UI,hosts,time,magpieNativeRings,visible))'))
-  assert.ok(get('plans').includes('toRings as magpieNativeRings'))
-  assert.ok(get('remote').includes('this.magpieFeed?.project(packet) ?? packet'))
-  assert.throws(()=>prepare(result))
+test('an exact structural match never authorizes an unknown hash, even for a listed version',()=>{
+  for(const version of ['1.23.456','0.1.65','0.1.67','0.1.68']) {
+    const files=fixture(version), raw=pack(files)
+    assert.deepEqual(discover(new Map(Object.entries(files)),paths.main).paths,paths)
+    assert.throws(()=>prepare(raw),err=>err.message.includes('暂不支持 Kettu '+version) &&
+      err.message.includes(sha(raw).slice(0,16)))
+  }
 })
 
 test('ambiguous, missing, incompatible or altered modules never produce an archive',()=>{
@@ -113,49 +107,30 @@ test('ambiguous, missing, incompatible or altered modules never produce an archi
   assert.throws(()=>prepare(corrupt))
 })
 
-test('a changed build gets a new prompt and backup, refusal never writes, restore checks source',
+test('unknown versions and same-version repacks block automatic, manual and CLI writes',
   {skip:process.platform!=='win32'},async t=>{
     const dir=await mkdtemp(join(tmpdir(),'magpie-update-'))
     t.after(()=>rm(dir,{recursive:true,force:true}))
     const file=join(dir,'resources','app.asar')
     await mkdir(join(dir,'resources'))
     await writeFile(join(dir,'Kettu.exe'),'marker')
-    const a=pack(fixture()), b=pack({...fixture(),'notes.txt':'rebuild'})
-    const first=prepare(a).target, second=prepare(b).target
-    const prompts=[]
-    const app=manager(dir,async (action,path,target)=>{
-      prompts.push(target.original)
-      return target.original===second.original
-    },async()=>{})
-    await writeFile(file,a)
-    assert.equal(await app.firstRun(),true)
-    assert.equal(await app.firstRun(),true)
-    assert.deepEqual(prompts,[first.original])
-    assert.deepEqual(await readdir(join(dir,'resources')),['app.asar'])
-    await writeFile(file,b)
-    assert.equal(await app.firstRun(),true)
-    assert.deepEqual(prompts,[first.original,second.original])
-    assert.equal((await app.status()).state,'installed')
-    assert.equal(sha(await readFile(file)),second.adapted)
-    assert.notEqual(backupFor(file,first),backupFor(file,second))
-    // Reload with an empty inspection cache. The marker alone must never
-    // authorize a restore, even if it points at an intact backup.
-    const fresh=await import('../adapter/manage.mjs?restart')
-    const reopened=fresh.manager(dir,async()=>true,async()=>{})
-    assert.equal((await reopened.status()).state,'installed')
-    const installed=await readFile(file)
-    const changed=Buffer.from(installed)
-    changed[changed.length-1]^=1
-    await writeFile(file,changed)
-    assert.equal((await reopened.status()).state,'unsupported')
-    await assert.rejects(reopened.change('restore'))
-    await writeFile(file,installed)
-    await writeFile(backupFor(file,second),a)
-    assert.equal((await app.status()).state,'backup')
-    await assert.rejects(app.change('restore'))
-    await writeFile(backupFor(file,second),b)
-    await reopened.change('restore')
-    assert.equal(sha(await readFile(file)),second.original)
-    await app.firstRun()
-    assert.equal((await app.status()).state,'ready')
+    let prompts=0
+    const yes=async()=>{prompts++;return true}
+    const app=manager(dir,yes,async()=>{})
+    for(const version of ['1.23.456','0.1.68']) {
+      const raw=pack(fixture(version))
+      await writeFile(file,raw)
+      const state=await app.status()
+      assert.equal(state.state,'unsupported')
+      assert.equal(state.version,version)
+      assert.ok(state.reason.includes(sha(raw).slice(0,16)))
+      assert.equal(await app.firstRun(),true)
+      for(const action of ['install','restore']) {
+        await assert.rejects(app.change(action),/暂不支持 Kettu/)
+        await assert.rejects(replaceArchive(action,file,async()=>{},yes),/暂不支持 Kettu/)
+      }
+      assert.equal(prompts,0)
+      assert.deepEqual(await readdir(join(dir,'resources')),['app.asar'])
+      assert.deepEqual(await readFile(file),raw)
+    }
   })

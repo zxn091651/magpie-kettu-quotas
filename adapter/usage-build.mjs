@@ -1,0 +1,165 @@
+import {readFileSync} from 'node:fs'
+import {syntax} from './structure.mjs'
+
+const source=file=>readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n')
+function replace(text,anchor,next) {
+  const parts=text.split(anchor)
+  if(parts.length!==2) throw Error('用量模块定位不唯一，停止接入。')
+  return parts[0]+next+parts[1]
+}
+
+// Exact builds keep deterministic asset paths. A trial must independently
+// identify the same interfaces, including the two minified named exports.
+export const chartAssets = {
+  '0.1.67':{host:'host-scope-BjlM_WnR.js',worker:'worker-6078abce.js',sessions:'sessions-LzqcCYRh.js',tray:'tray-shared-DtGWt9z7.js'},
+  '0.1.68':{host:'host-scope-B6cRcX0K.js',worker:'worker-80791cb5.js',sessions:'sessions-Cq1kcpvM.js',tray:'tray-shared-BCcWyqOy.js'},
+}
+export function trialAssets(input) {
+  const renderer='out/renderer/assets/', chunks='out/main/chunks/'
+  const read=name=>input.bytes(renderer+name).toString()
+  function unique(dir,pattern,check=()=>true) {
+    const hits=Object.keys(input.entry(dir.slice(0,-1)).files).filter(n=>pattern.test(n) && check(n))
+    if(hits.length!==1) throw Error('无法唯一识别用量资源。')
+    return hits[0]
+  }
+  const host=unique(renderer,/^host-scope-[\w-]+\.js$/)
+  const sessions=unique(renderer,/^sessions-[\w-]+\.js$/)
+  const tray=unique(renderer,/^tray-shared-[\w-]+\.js$/)
+  const worker=unique(chunks,/^worker-[\w-]+\.js$/,name=>input.bytes(chunks+name).includes('var prices_default ='))
+  function binding(name,key) {
+    const text=read(name)
+    const exports=syntax(text,true).body.filter(n=>n.type==='ExportNamedDeclaration' && !n.source)
+      .flatMap(n=>n.specifiers).filter(n=>n.exported.name===key)
+    if(exports.length!==1) throw Error('会话模块接口已变化。')
+    return [text,exports[0].local.name]
+  }
+  const [store,id]=binding(sessions,'X'), [shared,fn]=binding(tray,'rr')
+  const code=read(host)
+  if(!store.includes(id+'=x()((e,t)=>({byId:{},regeneratingTitles:') ||
+    !shared.includes('function '+fn+'(e){return e.startsWith($t)?en.exec(e)?.[1]??null:null}') ||
+    !['function V(){return h(m(p.getState()),z.getState().hostFilter)}',
+      'function H(e){return e===null||m(p.getState()).find(t=>t.id===e)?.connection.state===`online`}',
+      'function Y(){G?vn=!0:G=Cn().finally(', 'function Tn(e,t,n,r,i,a){return{dayStarts:n,',
+      'function Cn(){let e=++W,t=K,n=V(),r=hn(n),i=n.filter(H);'].every(s=>code.split(s).length===2))
+    throw Error('用量刷新或电脑归属接口已变化。')
+  return {host,sessions,tray,worker}
+}
+
+export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
+  const hostPath='out/renderer/assets/'+files.host
+  const worker=input.bytes('out/main/chunks/'+files.worker).toString()
+  const start=worker.indexOf('JSON.parse(',worker.indexOf('var prices_default ='))+11
+  const end=worker.indexOf('")',start)+1
+  const prices=JSON.parse(JSON.parse(worker.slice(start,end)))
+  if(prices['gpt-6.3-astra']?.input!==0.000008) throw Error('未识别 Kettu 价格表')
+  let [reader,summary]=source('./usage.mjs').split(/^export /m).slice(1)
+  if(version==='0.1.67') {
+    // Preserve the older verified binary exactly until separately tested.
+    summary=replace(summary,'  const agents=new Set()\n','')
+    summary=replace(summary,'    agents.add(agentId)\n','')
+    summary=replace(summary,'magpieAgentId(snapshot,b)',"'Magpie'")
+    summary=replace(summary,"Object.fromEntries([...agents].map(id=>[id,'log']))","first===null?{}:{Magpie:'log'}")
+    summary=replace(summary,'agents:[...agents]',"agents:first===null?[]:['Magpie']")
+  }
+  if(version==='0.1.68') {
+    summary=source('./agents.mjs').replace(/^export /gm,'')+'\n'+summary
+    // Do not change the output of older, independently verified builds.
+    const lifetime=v=>'Math.max(105000,(Number.isInteger('+v+'.syncSeconds)&&'+v+'.syncSeconds>=1&&'+v+'.syncSeconds<=86400?'+v+'.syncSeconds*1000:0)+45000)'
+    reader=replace(reader,"prefs.usage!==true || prefs.chartMode==='native'","prefs.usage!==true")
+    reader=replace(reader,'includes(s.mode) || s.mode!==',"includes(s.mode) && !(s.previewOnly===true && s.mode==='native') || s.mode!==")
+    reader=replace(reader,'s.db!==true)','s.db!==true && !s.previewOnly)')
+    reader=replace(reader,"(s.mode==='smart'&&b.state==='pending')","(s.mode==='smart'&&!s.previewOnly&&b.state==='pending')")
+    reader=replace(reader,'age>105000','age>'+lifetime('s'))
+    for(const path of [paths.main,paths.remote])
+      edits[path]=replace(edits[path],'age > 105000','age > '+lifetime('data'))
+    let page=replace(edits[paths.usage],'let stopped = false, timer','let stopped = false, timer, sequence=0')
+    page=replace(page,'async function load() {\n      let result','async function load() {\n      const ticket=++sequence; clearTimeout(timer)\n      let result')
+    page=replace(page,'if (stopped) return\n      setItems','if (stopped || ticket!==sequence) return\n      setItems')
+    page=replace(page,'timer = setTimeout(load, 15000)','timer = setTimeout(load, 60000)')
+    edits[paths.usage]=replace(page,'load()\n    return () => { stopped = true; clearTimeout(timer) }',
+      "window.addEventListener('magpie:cards',load);load()\n    return () => { stopped = true; clearTimeout(timer);window.removeEventListener('magpie:cards',load) }")
+    const remote=replace(edits[paths.remote],'return data.cards',
+      "Object.defineProperty(data.cards,'delay',{value:Math.max(1000,Math.min(15000,(data.syncSeconds||15)*1000-age+100))})\n    return data.cards")
+    edits[paths.remote]=replace(remote,'setTimeout(poll,15000)','setTimeout(poll,rows.delay||15000)')
+  }
+  const registration=main.handle+'("magpie:plan-quotas"'
+  edits[paths.main]=replace(edits[paths.main],registration,
+    main.handle+'("magpie:usage-chart", 0, '+reader+');\n'+registration)
+  const api=preload.api+'.magpieQuotas ='
+  edits[paths.preload]=replace(edits[paths.preload],api,
+    preload.api+'.magpieUsage = () => '+preload.invoke+'("magpie:usage-chart");\n'+api)
+  let host=input.bytes(hostPath).toString()
+  host=replace(host,'try{let n=s?.key===r?s.summary.first:null;',
+    'const selectedHosts=n;try{const mg=await magpieContext(selectedHosts,a);if(e!==W)return;let n=s?.key===r?s.summary.first:null;')
+  host=replace(host,'new Map(await Sn(i,async r=>[r,await C(r,`usage.summary`,Tn(e,a.scope,t,n?h:null,a.model,a.project))]))',
+    'magpieQuery(mg,i,Tn(e,a.scope,t,n?h:null,a.model,a.project))')
+  host='import{X as magpieSessionStore}from"./'+files.sessions+'";import{rr as magpieHostOf}from"./'+files.tray+'";\n'+host
+  host=replace(host,'function bn(e){if(U=e,!e)return;', 'function bn(e){magpieWatch(e);if(U=e,!e)return;')
+  host=replace(host,'async function En(e){let t=K,',
+    'async function En(e){if(U)return Y();let t=K,')
+  let hooks=source('./usage-host.mjs')
+  if(version==='0.1.68') {
+    const [save,preview]=source('./remote.mjs').split(/^export /m).slice(1)
+    const [revision,...cycle]=source('./cycle.mjs').split(/^export /m).slice(1)
+    const channel=main.handle+'("magpie:usage-chart"'
+    edits[paths.main]=replace(edits[paths.main],channel,
+      main.handle+'("magpie:sync-revision", 0, '+revision.trim().split('\n//')[0]+');\n'+
+      main.handle+'("magpie:device-usage", 1, '+save.trim().split('\n//')[0]+');\n'+channel)
+    edits[paths.preload]=replace(edits[paths.preload],api,
+      preload.api+'.magpieRevision = () => '+preload.invoke+'("magpie:sync-revision");\n'+
+      preload.api+'.magpieRemoteUsage = value => '+preload.invoke+'("magpie:device-usage",value);\n'+api)
+    hooks='function magpieWatch(open){if(open)q=0}\n'+hooks.slice(hooks.indexOf('async function magpieContext('))
+    hooks=replace(hooks,'magpieContext(hosts,filters)','magpieContext(hosts,filters,background)')
+    hooks=replace(hooks,'const selection=z.getState()', 'const selection=background?null:z.getState()')
+    hooks=replace(hooks,'snapshot=await window.kettu.magpieUsage()', 'snapshot=background??await window.kettu.magpieUsage()')
+    hooks=replace(hooks,'if(!snapshot) return null','if(!snapshot || (!background && snapshot.previewOnly)) return null')
+    hooks=replace(hooks,'...snapshot,owners,buckets,target','...snapshot,owners,buckets,target,peers')
+    hooks=replace(hooks,'const {summary,info}=magpieSummary(',
+      'snapshot={...snapshot,agentKeys:await magpieAgentKeys(native)}\n    const {summary,info}=magpieSummary(')
+    hooks=replace(hooks,'if(!removed) { buckets.push(b); continue }',
+      'if(!removed) { buckets.push(b); continue }\n    snapshot.onOverlap?.(b,rest)')
+    hooks=replace(hooks,'const host=snapshot.target','try { magpieRemotePreview(snapshot,query,replies) } catch {}\n  const host=snapshot.target')
+    hooks+='\n'+preview+'\n'+cycle.join('\n')
+    // Keep Android usage separate from the existing quota permission. Both
+    // the saved preference and a fresh chart must grant access.
+    const mobileReader=replace(replace(replace(reader,'return s\n',
+      's.androidAll=s.androidAll===true && prefs.androidAll===true\n    return s\n'),'if(prefs.usage!==true',
+      'if(prefs.androidUsage!==true || prefs.usage!==true'),'if(![\'smart\',\'magpie\'].includes(s.mode)',
+      'if(s.androidUsage!==true || ![\'smart\',\'magpie\'].includes(s.mode)')
+    const remainder=hooks.slice(hooks.indexOf('async function magpieRemainder('),hooks.indexOf('async function magpieQuery('))
+    const code=source('./android-usage.mjs').replace('export ','')
+    let remote=edits[paths.remote]
+    const marker='var DeviceSession = class'
+    remote=replace(remote,marker,'const magpieAndroidReply=(()=>{\nconst crypto=require("node:crypto").webcrypto;\n'+
+      'const magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+
+      mobileReader+'\n'+summary+'\n'+remainder+'\n'+code+'\nreturn androidUsageReply\n})();\n'+marker)
+    const request='this.pendingRequests.set(id, {'
+    remote=replace(remote,request,request+'\n...this.device?.kind==="android" && method==="usage.summary" ? {magpieQuery:reqParams} : {},')
+    const send='this.toDevice(this.magpieFeed?.project(data) ?? data)'
+    remote=replace(remote,send,`const magpieQuery=data?.type==="response" && this.pendingRequests.get(data.id)?.magpieQuery;
+      if(magpieQuery) {
+        void magpieAndroidReply(this,data,magpieQuery).then(reply=>{
+          if(this.state==="open" && this.pendingRequests.get(data.id)?.magpieQuery===magpieQuery) this.toDevice(reply)
+        }).catch(()=>{});
+        return
+      }
+      `+send)
+    syntax(remote,false)
+    edits[paths.remote]=remote
+  }
+  edits[hostPath]=host+'\nconst magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+summary+'\n'+hooks
+  // Magpie is a usage series, not a registered agent. Never resolve its name
+  // through the agent registry or ask AgentMark for an unavailable SVG.
+  let page=replace(edits[paths.usage],'function Cn(e){let t=rt.getState();',
+    'function Cn(e){if(e==="Magpie")return "Magpie";let t=rt.getState();')
+  page=replace(page,'label:Cn(e),logo:(0,Q.jsx)(Ut,{agent:e,size:16})',
+    'label:Cn(e),logo:e==="Magpie"?null:(0,Q.jsx)(Ut,{agent:e,size:16})')
+  if(version==='0.1.68') {
+    const external='["未识别客户端","Claude Desktop","T3 Code"].includes(e)'
+    page=replace(page,'if(e==="Magpie")return "Magpie";','if('+external+')return e;')
+    page=replace(page,'logo:e==="Magpie"?null:', 'logo:'+external+'?null:')
+  }
+  edits[paths.usage]=page
+  for(const path of [paths.main,paths.preload,paths.usage,hostPath])
+    syntax(edits[path],path===paths.usage || path===hostPath)
+}
