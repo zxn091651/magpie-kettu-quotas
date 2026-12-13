@@ -72,7 +72,7 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 @media(max-width:700px){#usagePanel .modes{grid-template-columns:1fr}#usagePanel .modes strong{font-size:18px}#usagePanel .modes button{padding:8px 12px}}
 </style></head>
 <body><main>
-<header><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.4</p></div>
+<header><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.5</p></div>
 <div class="tools"><span class="running waiting" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
@@ -126,9 +126,9 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 <div class="scroll"><table><thead id="usageHead"></thead><tbody id="usageRows"></tbody></table></div>
 <p id="usageNote"></p>
 <details><summary>统计口径和去重规则</summary>
-<p>Windows Kettu 0.1.68 的「明细 → 项目」按调用对应的会话归类。同一模型可以分别计入多个项目。远程项目需要能匹配到已加载的远程会话，无法确认的调用保留在「无项目」。</p>
-<p>Windows Kettu 0.1.68 及其配对的 Android 客户端按实际智能体展示用量。插件先核对 Kettu 会话和调用轮次，再参考网关记录的客户端。缺少可靠标识时归入「未识别客户端」，不会根据模型或供应商猜测来源。</p>
-<p>桌面图表已验证 Windows Kettu 0.1.67 和 0.1.68 指定构建，单次兼容不保证所有功能正常。Kettu 中选择「这台电脑」或远程电脑时，只采用对应电脑的网关调用。「全部电脑」使用网关总量并保留各电脑独有记录。已加载的远程会话按电脑、智能体、模型及日期逐项估算重叠。远程会话缺失、标识冲突或跨日时可能出现误差。</p>
+<p>Windows Kettu 0.1.68 和 0.1.69 的「明细 → 项目」按调用对应的会话归类。同一模型可以分别计入多个项目。远程项目需要能匹配到已加载的远程会话，无法确认的调用保留在「无项目」。</p>
+<p>Windows Kettu 0.1.68、0.1.69 及其配对的 Android 客户端按实际智能体展示用量。插件先核对 Kettu 会话和调用轮次，再参考网关记录的客户端。缺少可靠标识时归入「未识别客户端」，不会根据模型或供应商猜测来源。</p>
+<p>桌面图表已验证 Windows Kettu 0.1.67、0.1.68 和 0.1.69 指定构建，单次兼容不保证所有功能正常。Kettu 中选择「这台电脑」或远程电脑时，只采用对应电脑的网关调用。「全部电脑」使用网关总量并保留各电脑独有记录。已加载的远程会话按电脑、智能体、模型及日期逐项估算重叠。远程会话缺失、标识冲突或跨日时可能出现误差。</p>
 <p>同名模型跨供应商合计显示，费用按模型统一估算。按项目筛选或仅查看 Kettu 会话时保留原生用量。所选电脑正在汇总外部日志时，智能合并可能暂停补入。Kettu 导出可能包含所选统计。</p>
 <p>智能合并先核对同一天、同一会话、模型和轮次的网关调用，再参考智能体和接入地址。默认地址只能辅助判断，不能证明历史请求的来源。配置变更前的调用依赖日志，证据冲突或记录不完整时按同类 Token 估算重叠。跨日或一轮内切换来源可能产生误差。</p>
 <p>仅 Magpie 包含成功且有用量的网关调用，含辅助调用。远程电脑的「仅 Kettu」和「智能合并」采用 Kettu 传回的模型汇总，未提供分时及费用明细。三种视图按同一份本机价格表估算，点击模型费用可查看分项。缺少单价时沿用已有金额，其余标为未计价。按本机时区统计，悬停柱形可查看数值。</p></details>

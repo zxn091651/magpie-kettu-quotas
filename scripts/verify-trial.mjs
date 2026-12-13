@@ -6,10 +6,11 @@ import {join} from 'node:path'
 import {archive, identify, prepare, prepareTrial, sha} from '../adapter/archive.mjs'
 import {manager,backupFor} from '../adapter/manage.mjs'
 import {priceReader} from '../lib/dashboard.mjs'
+import {chartAssets} from '../adapter/usage-build.mjs'
 
 const bytes=await readFile(process.argv[2])
 const verified=identify(sha(bytes))
-assert.ok(verified?.version==='0.1.68' && verified.original===sha(bytes))
+assert.ok(['0.1.68','0.1.69'].includes(verified?.version) && verified.original===sha(bytes))
 const {start,entry,bytes:content}=archive(bytes)
 function mutate(file,before,after) {
   const prev=content(file), next=Buffer.from(prev.toString().replace(before,after))
@@ -21,15 +22,16 @@ function mutate(file,before,after) {
   next.copy(result,start+Number(entry(file).offset))
   return result
 }
-const raw=mutate('package.json','0.1.68','0.1.69')
+const trialVersion='9.9.99'
+const raw=mutate('package.json',verified.version,trialVersion)
 const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
-const broken=mutate('out/renderer/assets/host-scope-B6cRcX0K.js','function V(){return h(m(p.getState())','function V(){return h(m(w.getState())')
+const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,'function V(){return h(m(p.getState())','function V(){return h(m(w.getState())')
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const root=await mkdtemp(join(tmpdir(),'kettu-trial-'))
 const dir=join(root,'resources'), file=join(dir,'app.asar')
-const backup=backupFor(file,{version:'0.1.69',original:hash,experimental:true})
+const backup=backupFor(file,{version:trialVersion,original:hash,experimental:true})
 let prompts=0
 const yes=async(action,path,target)=>{
   prompts++
@@ -69,7 +71,7 @@ try {
   const info=await restarted.status()
   assert.equal(info.state,'installed')
   assert.equal(info.experimental,true)
-  assert.equal(info.version,'0.1.69')
+  assert.equal(info.version,trialVersion)
   assert.ok((await priceReader(restarted)()).models['gpt-6.3-astra'])
   await assert.rejects(restarted.tryCompatibility(hash))
   await writeFile(backup,'broken')

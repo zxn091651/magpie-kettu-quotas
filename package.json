@@ -1,6 +1,6 @@
 {
   "name": "magpie-kettu-quotas",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "在 Magpie 选择 Kettu 原图表的数据源，支持智能合并和账号额度。Windows 已验证构建需本机确认接入，未知构建需另行手动授权一次。Android 额度与全部网关用量同步默认关闭，可分别开启。",
   "type": "module",
   "main": "./index.mjs",

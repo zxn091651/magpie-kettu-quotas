@@ -212,17 +212,20 @@ function remoteView(compare,view) {
   if(!body.children.length) node(node(body,'tr'),'td','此范围暂无记录').colSpan=columns.length
   el('usageNote').textContent='远程汇总 · '+new Date(at).toLocaleTimeString()+' 更新 · Kettu 未提供逐笔费用和缓存明细'
 }
+function supportsDeviceUsage(adapter) {
+  return adapter.experimental || ['0.1.68','0.1.69'].includes(adapter.version)
+}
 function renderUsage() {
   const all=data.usageStats
   el('usageStatus').textContent=(data.usageStatus||'正在读取')+(all?' · 本机读取 '+new Date(all.writtenAt).toLocaleTimeString():'')
   const target=data.prefs.chartMode
   el('chartMode').value=target
   const adapter=data.adapter
-  const compatible=adapter.experimental || ['0.1.67','0.1.68'].includes(adapter.version)
+  const compatible=supportsDeviceUsage(adapter) || adapter.version==='0.1.67'
   const linked=adapter.state==='installed' && compatible
   el('chartState').textContent=target==='native'?'Kettu 保留原生统计':
-    !linked?(compatible?'请先重新接入 Kettu':'需 Windows Kettu 0.1.67 或 0.1.68 指定构建'):
-    !all || (target==='smart'&&!all.db)?'统计暂不可用，保留原生数据':(adapter.experimental || adapter.version==='0.1.68')?'已生成图表数据 · 打开用量页后跟随同步更新':'此版本 Kettu 每 30 秒读取图表'
+    !linked?(compatible?'请先重新接入 Kettu':'需 Windows Kettu 0.1.67、0.1.68 或 0.1.69 指定构建'):
+    !all || (target==='smart'&&!all.db)?'统计暂不可用，保留原生数据':supportsDeviceUsage(adapter)?'已生成图表数据 · 打开用量页后跟随同步更新':'此版本 Kettu 每 30 秒读取图表'
   el('usageRange').hidden=!all
   el('usageBody').hidden=!all
   if(!all) {
@@ -252,7 +255,7 @@ function renderUsage() {
     el('chartHint').textContent=''
     el('scopeHint').textContent=historical?'仅 Kettu 和智能合并沿用 '+new Date(compare.at).toLocaleTimeString()+' 的远程快照。仅 Magpie 显示最新网关记录。请检查桌面 Kettu 和远程电脑是否在线。':
       compare?'远程读取 '+new Date(compare.at).toLocaleTimeString()+' · Kettu 按会话和配对地址归属，远程原生用量优先，重叠部分只计一次。':
-      !data.adapter.experimental && data.adapter.version!=='0.1.68'?'远程用量对照需要 Kettu 0.1.68 指定构建。':'等待远程 Kettu 汇总。请保持桌面 Kettu 运行并连接该电脑，接入新版后会自动更新。'
+      !supportsDeviceUsage(data.adapter)?'远程用量对照需要 Kettu 0.1.68 或 0.1.69 指定构建。':'等待远程 Kettu 汇总。请保持桌面 Kettu 运行并连接该电脑，接入新版后会自动更新。'
   }
   el('usageBreakdown').hidden=!!stats.remote && !compare
   if(stats.remote && !compare) usageBreak='model'
@@ -414,7 +417,7 @@ function draw(next) {
   const links={
     waiting:'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
     confirming:'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.4',
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.5',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
     ready:'未接入 · 已识别 Kettu '+link.version,installed:'已接入 Kettu '+link.version+(link.experimental?'（单次兼容 · 保留备份可移除）':'')+' · 在「用量 → 套餐限额」查看',
@@ -434,7 +437,7 @@ function draw(next) {
   el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
   el('restore').disabled=!connected && link.state!=='upgrade'
   cacheControls()
-  el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+(link.experimental || link.version==='0.1.68'?'远程汇总随桌面 Kettu 在线更新，手机在请求时读取最新数据。':'旧版 Kettu 仍按原周期读取。')
+  el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+(supportsDeviceUsage(link)?'远程汇总随桌面 Kettu 在线更新，手机在请求时读取最新数据。':'旧版 Kettu 仍按原周期读取。')
   drawSyncStatus(data)
   el('count').textContent=(data.accounts??0)+' 个账号 · '+allRows().filter(a=>a.checked).length+' 个订阅已选 · 去重前 '+size+' 张卡片'
   el('settingsInfo').textContent='阈值 '+prefs.threshold+' · 窗口 '+prefs.windowSecs+' 秒 · 端口 '+data.port
@@ -446,7 +449,7 @@ function draw(next) {
   if(document.activeElement!==el('span')) el('span').value=prefs.windowSecs/Number(el('unit').value)
   for(const key of fields) el(key).checked=prefs[key]
   el('android').disabled=false
-  const phoneUsage=connected && (link.experimental || link.version==='0.1.68')
+  const phoneUsage=connected && supportsDeviceUsage(link)
   const canShare= prefs.chartMode!=='native'
   el('androidUsage').disabled=!prefs.androidUsage && (!canShare || !phoneUsage)
   const phone=data.phoneUsage
@@ -455,7 +458,7 @@ function draw(next) {
   const phoneStatus=el('phoneUsageStatus')
   phoneStatus.className=ready?'green':''
   phoneStatus.textContent=!canShare?'请选择智能合并或仅 Magpie':
-    !phoneUsage?'需接入 Windows Kettu 0.1.68 指定构建':!prefs.androidUsage?
+    !phoneUsage?'需接入 Windows Kettu 0.1.68 或 0.1.69 指定构建':!prefs.androidUsage?
     (prefs.android?'当前只同步额度，勾选此项才能同步用量':'用量同步已关闭'):
     !ready?'已勾选，等待有效的本机用量快照':
     '本机提供的网关部分 · 今日 '+phone.tokens.toLocaleString('zh-CN')+' · 90 天 '+phone.ninety.toLocaleString('zh-CN')+' Token · '+new Date(phone.writtenAt).toLocaleTimeString()
