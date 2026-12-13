@@ -20,6 +20,7 @@ try {
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
   const newer=version==='0.1.69'
+  let phoneProjection
   const next=newer||version==='0.1.68'
   console.log('Kettu',version)
   const now=Date.now()
@@ -191,6 +192,31 @@ try {
     const model=bucket.model
     const additional={...bucket,output:0,cacheRead:0,state:'extra',candidate:digest(now+'|'+digest('remote-session'))}
     const other={...additional,candidate:digest(now+'|'+digest('another')),input:25}
+    if(newer) {
+      let relay,forwarded
+      const channel=part(main,'handle("magpie:phone-projects"','handle("magpie:sync-revision"')
+      runInNewContext(main.slice(main.lastIndexOf('function magpieSafeLabel('))+'\n'+channel,{
+        handle:(_,arity,fn)=>{assert.equal(arity,1);relay=fn},
+        magpieForwardNames:value=>{forwarded=value},
+      })
+      const send=value=>relay({},value)
+      context.window.kettu.magpiePhoneProjects=send
+      send({writtenAt:now,rows:[[digest('id'),'C:/private/project']]})
+      assert.equal(forwarded,undefined)
+      entries.local={projectPath:'C:\\private\\local-demo',acpSessionId:'local-session',agentId:'codex'}
+      const local={...additional,candidate:digest(now+'|'+digest('local-session')),input:30}
+      const source={...usage,androidAll:true,androidUsage:true,androidProjects:true,
+        version:2,mode:'smart',buckets:[local,{...additional,local:false},other],androidRest:[[1,45,0,0,0]]}
+      const queue=runInNewContext('magpieQueue',context)
+      await queue({...source,androidProjects:false},[])
+      assert.equal(forwarded,undefined)
+      await queue(source,[])
+      for(let i=0;i<100 && !forwarded;i++) await new Promise(resolve=>setTimeout(resolve,10))
+      assert.deepEqual(Array.from(forwarded.rows,r=>r[1]).sort(),['example','local-demo'])
+      assert.doesNotMatch(JSON.stringify(forwarded),/private|kettu-host:|local-session|remote-session/)
+      phoneProjection={source,forwarded}
+      delete entries.local
+    }
     const combined={...usage,mode:'smart',version:2,buckets:[additional,other]}
     await writeFile(preferences,JSON.stringify({usage:true,chartMode:'smart'}))
     await writeFile(usagePath,JSON.stringify(combined))
@@ -467,8 +493,8 @@ try {
   const mobile=remote.slice(remote.indexOf('async function readMagpieSnapshot('),remote.indexOf(sessionMarker))
   if(next) {
     assert.ok(remote.includes('method==="usage.summary" ? {magpieQuery:reqParams}'))
-    const project=runInNewContext(mobile+'\nmagpieAndroidReply',{
-      require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),TextEncoder})
+    const phoneContext={require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),TextEncoder,setTimeout,clearTimeout}
+    const project=runInNewContext(mobile+'\nmagpieAndroidReply',phoneContext)
     const start=new Date(now).setHours(0,0,0,0),end=new Date(start).setHours(24)
     const query={scope:'computer',from:start,to:end,dayStarts:[start,end],clock:{from:start,to:end,zones:[{from:start,offset:0}]}}
     const row={state:'extra',local:true,client:'codex',model:'gpt-6.3-astra',q:Math.floor(now/900000),requests:1,
@@ -480,6 +506,30 @@ try {
       buckets:[row,{...row,local:false,input:999},{...row,local:false,peer:'a'.repeat(32),clientAgent:'codex'}]}
     const share=async prefs=>writeFile(join(folder,'preferences.json'),JSON.stringify({usage:true,chartMode:'smart',...prefs}))
     const store=async snapshot=>writeFile(join(folder,'chart-data.json'),JSON.stringify(snapshot))
+    if(newer) {
+      const {source,forwarded}=phoneProjection
+      const consent={androidUsage:true,androidAll:true,chartMode:'smart'}
+      const q={...query,from:source.buckets[0].q*900000,dayStarts:[source.buckets[0].q*900000,end]}
+      await store({...source,androidProjects:false})
+      await share(consent)
+      const before=await project(android,message,q)
+      assert.equal(before.result.projects[0].project,null)
+      assert.equal(before.result.projects[0].input,100)
+      await store(source)
+      const receive=runInNewContext('message=>magpieNames.receive(message)',phoneContext)
+      receive(forwarded)
+      const after=await project(android,message,q)
+      for(const field of ['days','clock','agents','models']) assert.deepEqual(after.result[field],before.result[field])
+      assert.deepEqual(Object.fromEntries(after.result.projects.map(p=>[p.project,p.input])),
+        {'local-demo':30,example:45,null:25})
+      assert.doesNotMatch(JSON.stringify(after),/private|candidate|session:|kettu-host:|projectKey/)
+      await store({...source,androidProjects:false})
+      assert.deepEqual((await project(android,message,q)).result.projects,before.result.projects)
+      await store(source)
+      receive({...forwarded,writtenAt:now+1})
+      assert.deepEqual((await project(android,message,q)).result.projects,before.result.projects)
+      console.log('Android project names OK: explicit consent, local + remote residual, unknown, stale snapshot, unchanged totals')
+    }
     await store(chart)
     await share({android:true})
     assert.equal(await project(android,message,query),message)

@@ -9,11 +9,37 @@ import {preferences} from '../lib/cards.mjs'
 import {magpieSummary} from '../adapter/usage.mjs'
 import {magpieAgentKeys} from '../adapter/agents.mjs'
 import {magpieProjectKeys} from '../adapter/projects.mjs'
+import {magpieSafeLabel,magpieLabelCache} from '../adapter/phone-projects.mjs'
 import {routeHints} from '../lib/routes.mjs'
 
 const start=Date.UTC(2026,11,13)
 const now=start+7200000
 const q=start/900000
+
+test('phone project labels exclude paths, host identifiers and misleading names',()=>{
+  for(const name of ['XrayLSOVODDG','项目 A','lib.js']) assert.equal(magpieSafeLabel(name),true)
+  for(const name of ['','..','.',null,' C','D:\\root','/tmp/private','kettu-host:abc:thing',
+    'a\nb','a\u202eb','x'.repeat(181)]) assert.equal(magpieSafeLabel(name),false)
+})
+
+test('phone labels follow usage consent and the exact snapshot, and native projects win',async()=>{
+  const cache=magpieLabelCache(), key='session:'+'1'.repeat(32)
+  const snapshot={androidUsage:true,androidProjects:true,writtenAt:now,projectKeys:new Map()}
+  const push=()=>cache.receive({writtenAt:now,rows:[[key,'remote'],['2'.repeat(32),'local']]})
+  const waiting=cache.apply(snapshot)
+  push()
+  await waiting
+  assert.equal(snapshot.projectKeys.get(key).project,'remote')
+  assert.equal(snapshot.projectKeys.get('2'.repeat(32)).project,'local')
+  for(const patch of [{androidUsage:false},{androidProjects:false},{previewOnly:true},{writtenAt:now-1}]) {
+    const projectKeys=new Map()
+    await cache.apply({...snapshot,projectKeys,...patch})
+    assert.equal(projectKeys.size,0)
+  }
+  snapshot.projectKeys.set(key,{project:'native',scratch:true})
+  await cache.apply(snapshot)
+  assert.deepEqual(snapshot.projectKeys.get(key),{project:'native',scratch:true})
+})
 const raw={t:new Date(start).toISOString(),status:200,model:'demo',agent:'t3code',native_session:'private-id',
   response_id:'private-response',in:3,out:5,reasoning:2,cache_read:7,cache_write:4,cache_write_1h:1}
 const line=row=>JSON.stringify({...raw,...row})+'\n'

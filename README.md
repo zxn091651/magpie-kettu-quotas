@@ -1,4 +1,6 @@
-# Magpie · Kettu用量额度同步 0.5.5
+# Magpie · Kettu用量额度同步 0.5.6
+
+**Android 项目分布**　在 Windows Kettu 0.1.69 上从 0.5.5 升级需要重新接入。已有的「同步用量」选择会保留。开启后，所有已配对的 Android 设备都能看到已匹配的本机及远端项目目录名。若不希望共享目录名，请先关闭「同步用量」。
 
 **新增 Windows Kettu 0.1.69 x64 支持。** 已核对官方安装包及原版资源文件。升级 Kettu 后若额度卡片消失，请保持 Magpie 运行，保存工作并从系统托盘完全退出 Kettu。核对 Windows 确认窗口，显示「已接入」后再打开 Kettu。无需选择「尝试兼容新版本」。
 
@@ -73,7 +75,7 @@
 - 远端返回汇总，缺少逐笔请求编号。远端去重只处理能唯一匹配远程电脑的调用，按电脑、智能体、模型总量和本地日期用量限制扣减，输入、输出、缓存读写分别计算，保留远端原生记录和网关超出部分。属于估算，未加载的历史会话、跨日、不同步的筛选时间段及同一会话切换供应商时可能漏配或误配。
 - Windows Kettu 0.1.68、0.1.69 和通过它们取数的 Android 用量图表，按已匹配的 Kettu 轮次及网关记录的客户端区分 Codex、Claude Code 等智能体。只有客户端和会话均无法识别的调用才归入「未识别客户端」。同一模型可以由多个智能体使用，不按模型名或供应商推断客户端。0.1.67 仍沿用原先的 Magpie 分组。
 - 从上一版 0.5.2 测试包升级，需完全退出 Windows Kettu 0.1.68 并确认重新接入。接入后重新打开 Kettu，在手机用量页刷新。单选未接入的远程主机时，手机仍由该主机直接提供统计。
-- Windows Kettu 0.1.68 和 0.1.69 的「明细 → 项目」保留原生项目。替换记录按对应轮次归类，其他调用按唯一匹配的会话归类。远程调用使用桌面已加载的远程会话，仅匹配到电脑或模型时仍显示「无项目」。同一模型可以计入不同项目。网关分组只保存本机项目的截短 SHA-256 摘要。Android 仅匹配该次原生响应已有的项目，桌面会话路径不会随网关数据发送。
+- Windows Kettu 0.1.68 和 0.1.69 的「明细 → 项目」保留原生项目。替换记录按对应轮次归类，其他调用按唯一匹配的会话归类。远程调用使用桌面已加载的远程会话，仅匹配到电脑或模型时仍显示「无项目」。同一模型可以计入不同项目。网关分组只保存本机项目的截短 SHA-256 摘要。Android 优先保留原生项目。0.1.69 新接入会在内存中把已加载的会话与当次快照匹配，补充项目目录名，不另传完整路径、主机编号或会话标识。未匹配的历史记录、临时会话、名称不安全或快照不同步的调用可能显示「无项目」。不同位置的同名目录在手机上可能合并。0.1.68 仍仅匹配原生响应已有的项目。
 - Kettu 图表中的请求数会合计原生记录数与补入的 API 次数，二者粒度不同。在插件页可分别查看。Kettu 用量页导出可能包含所选统计。不会创建智能体、修改路由或写入 Kettu 用量数据库。
 
 ## 统计规则
@@ -91,9 +93,9 @@
 
 **账号与权限**　本项目是带本机服务的 Magpie 页面插件，采用 OpenCode 插件入口格式，仅在 Magpie 中启动。不提供模型、登录入口或供应商，不接管请求和路由。请先在 Magpie 中登录需要查看的账号，登录凭据仍由 Magpie 和相应的供应商插件管理。页面不调用 `magpie.read`，无需申请桥接读取权限。后台服务使用本机 Magpie 额度接口。插件不保存登录令牌或网关密钥。
 
-**Windows integration notice**　This unofficial plugin offers automatic integration only for verified Windows Kettu SHA-256 hashes. An unverified build requires a separate, one-time manual opt-in and structural checks. The one-time build opt-in is never saved. Both paths require Kettu to be closed and a local confirmation before writing. Only an explicit Yes allows it to back up and modify the matching `resources/app.asar`, including the device session module. Desktop comparisons read local usage and summaries from online paired computers. Both Android sync options are off by default and reset once when upgrading from 0.5.2 or earlier. Users must opt in separately to share quota cards or whole-gateway usage summaries with all paired Kettu App (Android) clients. Usage includes remote and unattributed calls. Email addresses are masked but aliases may remain visible. To restore the backup, quit Kettu and choose **移除** on the plugin page before uninstalling.
+**Windows integration notice**　This unofficial plugin offers automatic integration only for verified Windows Kettu SHA-256 hashes. An unverified build requires a separate, one-time manual opt-in and structural checks. The one-time build opt-in is never saved. Both paths require Kettu to be closed and a local confirmation before writing. Only an explicit Yes allows it to back up and modify the matching `resources/app.asar`, including the device session module. Desktop comparisons read local usage and summaries from online paired computers. Both Android sync options are off by default and reset once when upgrading from 0.5.2 or earlier. Users must opt in separately to share quota cards or whole-gateway usage summaries with all paired Kettu App (Android) clients. Usage includes remote and unattributed calls. On Windows Kettu 0.1.69 the same usage option also shares matched local and remote project folder names, including for users who already enabled usage sync. Email addresses are masked but aliases may remain visible. To restore the backup, quit Kettu and choose **移除** on the plugin page before uninstalling.
 
-1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.5」。
+1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.6」。
 2. 已显示「已接入」时无需重启。需要接入时，请保存工作并从系统托盘完全退出一次，保持 Magpie 运行。插件每 5 秒检查一次，不会强制关闭 Kettu。
 3. 核对 Windows 弹窗中的安装路径，接受修改时选择「是」。取消后本次运行不会自动再次询问，可在插件页手动接入。在 Magpie 的「Magpie · Kettu用量额度同步」看到 **已接入** 后打开 Kettu，进入「用量 → 套餐限额」，选择「剩余」。
 

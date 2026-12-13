@@ -81,6 +81,8 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     // Do not change the output of older, independently verified builds.
     const lifetime=v=>'Math.max(105000,(Number.isInteger('+v+'.syncSeconds)&&'+v+'.syncSeconds>=1&&'+v+'.syncSeconds<=86400?'+v+'.syncSeconds*1000:0)+45000)'
     reader=replace(reader,"prefs.usage!==true || prefs.chartMode==='native'","prefs.usage!==true")
+    if(newer) reader=replace(reader,"return s\n",
+      "s.androidProjects=s.androidProjects===true && s.androidUsage===true && prefs.androidUsage===true\n    return s\n")
     reader=replace(reader,'includes(s.mode) || s.mode!==',"includes(s.mode) && !(s.previewOnly===true && s.mode==='native') || s.mode!==")
     reader=replace(reader,'s.db!==true)','s.db!==true && !s.previewOnly)')
     reader=replace(reader,"(s.mode==='smart'&&b.state==='pending')","(s.mode==='smart'&&!s.previewOnly&&b.state==='pending')")
@@ -139,7 +141,32 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     hooks=replace(hooks,'if(!removed) { buckets.push(b); continue }',
       'if(!removed) { buckets.push(b); continue }\n    snapshot.onOverlap?.(b,rest)')
     hooks=replace(hooks,'const host=snapshot.target','try { magpieRemotePreview(snapshot,query,replies) } catch {}\n  const host=snapshot.target')
-    hooks+='\n'+preview+'\n'+cycle.join('\n')
+    let polling=cycle.join('\n')
+    let labelHandler='',labelLookup=''
+    if(newer) {
+      const [safe,project,relay,cache]=source('./phone-projects.mjs').split(/^export /m).slice(1)
+      const mainPath=paths.main
+      const ready='if (this.host === host) this.syncEventWindows(host);'
+      edits[mainPath]=replace(edits[mainPath],ready,
+        'if(this.host===host) magpieForwardNames=message=>{if(this.host===host)host.post(message)};\n'+ready)
+      const revisionChannel=main.handle+'("magpie:sync-revision"'
+      edits[mainPath]=replace(edits[mainPath],revisionChannel,
+        main.handle+'("magpie:phone-projects", 1, '+relay.trim()+');\n'+revisionChannel)
+      edits[mainPath]+='\nvar magpieForwardNames;\n'+safe
+      edits[paths.preload]=replace(edits[paths.preload],api,
+        preload.api+'.magpiePhoneProjects = value => '+preload.invoke+'("magpie:phone-projects",value);\n'+api)
+      hooks+='\n'+safe+'\n'+project
+      // A slow or offline peer must not delay labels for a new snapshot.
+      polling=replace(polling,'magpiePending=snapshot && hosts.length ? {snapshot,hosts} : null',
+        `const context=snapshot && (hosts.length || snapshot.androidProjects)
+    ? magpieContext([null,...hosts],{scope:'computer'},snapshot).catch(()=>null) : null
+  if(context && snapshot.androidProjects) void context.then(ctx=>ctx && magpiePhoneLabels(ctx)).catch(()=>{})
+  magpiePending=context && hosts.length ? {context,hosts} : null`)
+      polling=replace(polling,"await magpieContext(job.hosts,{scope:'computer'},job.snapshot)",'await job.context')
+      labelHandler=safe+'\n'+cache+'\nconst magpieNames=magpieLabelCache();\n'
+      labelLookup='\n    await magpieNames.apply(snapshot)'
+    }
+    hooks+='\n'+preview+'\n'+polling
     if(newer) {
       hooks=replace(hooks,'z.getState().hostFilter','B.getState().hostFilter')
       hooks=replace(hooks,'z.getState().loading','B.getState().loading')
@@ -154,10 +181,17 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       'if(prefs.androidUsage!==true || prefs.usage!==true'),'if(![\'smart\',\'magpie\'].includes(s.mode)',
       'if(s.androidUsage!==true || ![\'smart\',\'magpie\'].includes(s.mode)')
     const remainder=hooks.slice(hooks.indexOf('async function magpieRemainder('),hooks.indexOf('async function magpieQuery('))
-    const code=source('./android-usage.mjs').replace('export ','')
+    let code=source('./android-usage.mjs').replace('export ','')
     let remote=edits[paths.remote]
+    if(newer) {
+      const lookup='snapshot.projectKeys=await magpieProjectKeys(native)'
+      code=replace(code,lookup,lookup+labelLookup)
+      const connect='if (message?.type === "remote-host:connect-window")'
+      remote=replace(remote,connect,
+        'if(message?.type==="magpie:phone-projects") return magpieNames.receive(message);\n'+connect)
+    }
     const marker='var DeviceSession = class'
-    remote=replace(remote,marker,'const magpieAndroidReply=(()=>{\nconst crypto=require("node:crypto").webcrypto;\n'+
+    remote=replace(remote,marker,labelHandler+'const magpieAndroidReply=(()=>{\nconst crypto=require("node:crypto").webcrypto;\n'+
       'const magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+
       mobileReader+'\n'+summary+'\n'+remainder+'\n'+code+'\nreturn androidUsageReply\n})();\n'+marker)
     const request='this.pendingRequests.set(id, {'

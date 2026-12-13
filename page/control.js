@@ -417,7 +417,7 @@ function draw(next) {
   const links={
     waiting:'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
     confirming:'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.5',
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.6',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
     ready:'未接入 · 已识别 Kettu '+link.version,installed:'已接入 Kettu '+link.version+(link.experimental?'（单次兼容 · 保留备份可移除）':'')+' · 在「用量 → 套餐限额」查看',

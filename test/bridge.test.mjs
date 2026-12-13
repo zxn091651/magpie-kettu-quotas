@@ -672,6 +672,8 @@ test('90-day gateway totals follow explicit Android usage consent and persist ac
     const chart=JSON.parse(await readFile(join(dir,'chart-data.json'),'utf8'))
     assert.equal(chart.androidUsage,active)
     assert.equal(chart.androidAll,active)
+    assert.equal(chart.androidProjects,active)
+    assert.equal(Object.hasOwn(state.prefs,'androidProjects'),false)
     const quotas=JSON.parse(await readFile(app.file,'utf8'))
     assert.equal(quotas.android,patch?.android===true || patch?.androidUsage===true)
     assert.deepEqual(chart.androidRest,active?[[0,40,0,0,0]]:undefined)
