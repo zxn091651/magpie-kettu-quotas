@@ -5,12 +5,17 @@ import { join, basename } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext, Script } from 'node:vm'
 import assert from 'node:assert/strict'
-import { archive, build, paths } from '../adapter/archive.mjs'
+import { archive, prepare } from '../adapter/archive.mjs'
 import { snapshot } from '../lib/cards.mjs'
 
 const dir=await mkdtemp(join(tmpdir(),'magpie-verify-'))
 try {
-  const patched=archive(build(await readFile(process.argv[2])))
+  const source=await readFile(process.argv[2])
+  const {result,paths,target:{version}}=prepare(source)
+  const patched=archive(result)
+  const sessionMarker='var DeviceSession = class'
+  const modern=version==='0.1.67'
+  console.log('Kettu',version)
   const now=Date.now()
   const sample=process.argv[3] ? JSON.parse(await readFile(process.argv[3])) :
     snapshot(['a','b'].map((user,i)=>({provider:'codex',plan:'Pro',user,
@@ -31,11 +36,31 @@ try {
   await writeFile(file,JSON.stringify({...sample,writtenAt:now-120000}))
   assert.equal((await listener()).length,0)
   await writeFile(join(dir,'package.json'),'{"type":"module"}')
-  for(const path of [paths.plans,'out/renderer/assets/agent-color-Ci77uNpJ.js','out/renderer/assets/rolldown-runtime-BCiCTKAo.js'])
-    await writeFile(join(dir,basename(path)),patched.bytes(path))
-  const plans=await import(pathToFileURL(join(dir,basename(paths.plans))))
+  let plans
+  if (modern) {
+    // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
+    // sorting, window labels, levels and timeline without launching Electron.
+    const shared=patched.bytes(paths.plans).toString()
+    const labels=patched.bytes('out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    function part(text,start,end) {
+      const i=text.indexOf(start), j=text.indexOf(end,i)
+      assert.ok(i>=0 && j>i,start)
+      return text.slice(i,j)
+    }
+    assert.ok(shared.includes('export { ac as magpieNativeRings }'))
+    const scope=runInNewContext(part(labels,'var nS=','function cS(')+
+      part(labels,'function _S(','function vS(')+';({pe:$,te:_S})')
+    plans=runInNewContext(part(shared,'function Gs(','var Ks=')+
+      part(shared,'var tc=6e4','var $=')+part(shared,'function uc(','function dc(')+
+      part(shared,'var gc=7*Q','export{')+';({magpieNativeRings:ac,n:uc,r:vc})',scope)
+  } else {
+    for(const path of [paths.plans,'out/renderer/assets/agent-color-Ci77uNpJ.js','out/renderer/assets/rolldown-runtime-BCiCTKAo.js'])
+      await writeFile(join(dir,basename(path)),patched.bytes(path))
+    plans=await import(pathToFileURL(join(dir,basename(paths.plans))))
+  }
   const src=patched.bytes(paths.usage).toString()
-  const section=src.slice(src.indexOf('function sr({used:e})'),src.indexOf('function cr(){'))
+  const component=modern?'cr':'sr'
+  const section=src.slice(src.indexOf('function '+component+'({used:e})'),src.indexOf(modern?'function lr(){':'function cr(){'))
   const helpers=src.slice(src.indexOf('function magpieAccountKey('),src.indexOf('const __vite__mapDeps'))
   const existing={key:'original',rings:[],readAt:now}
   const render=(items,hostId,native=[existing])=>{
@@ -45,7 +70,12 @@ try {
       Q:{useRef:()=>({}),useState:v=>[Array.isArray(v)?items:typeof v==='function'?v():v===false?true:v,()=>{}],useEffect:()=>{}},
       magpieNativeRings:plans.magpieNativeRings,$t:()=>'left',m:()=>'zh-CN',q:plans.r,xe:plans.n,
       Je:()=>'',sn:'switch',ur:'plan',lr:'resets',Z:'icon',t:'down',$:{jsx,jsxs:jsx}}
-    return runInNewContext(helpers+'\n'+section+'\nsr({used:{}})',context).props.children[1].props.children
+    if (modern) Object.assign(context,{
+      K:context.E,U:context.re,mt:context._t,nt:context.i,ut:context.pt,_t:context.bt,R:context.U,
+      Z:context.Q,Q:context.$,en:context.$t,E:context.m,Se:plans.r,_e:plans.n,
+      Qe:context.Je,dr:'plan',ur:'resets',X:'icon',g:'down',
+    })
+    return runInNewContext(helpers+'\n'+section+'\n'+component+'({used:{}})',context).props.children[1].props.children
   }
   const [cards,resets]=render(rows,null)
   assert.equal(cards.length,1+rows.length)
@@ -76,7 +106,9 @@ try {
   // This tests the bundled code, including its on-disk opt-in and expiry.
   const remote=patched.bytes(paths.remote).toString()
   new Script(remote)
-  const mobile=remote.slice(remote.indexOf('async function readMagpieSnapshot('),remote.indexOf('var DeviceSession = class {'))
+  const mobile=remote.slice(remote.indexOf('async function readMagpieSnapshot('),remote.indexOf(sessionMarker))
+  assert.ok(remote.includes('this.magpieFeed = androidQuotaFeed(this);'))
+  assert.ok(remote.includes('this.magpieFeed?.stop();'))
   assert.ok(remote.includes('this.toDevice(this.magpieFeed?.project(data) ?? data)'))
   const attach=runInNewContext(mobile+'\nandroidQuotaFeed',{
     require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),

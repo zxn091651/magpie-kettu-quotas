@@ -30,17 +30,17 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 @media(max-width:650px){main{padding:16px 10px}section{padding:13px}.modes{grid-template-columns:1fr 1fr}.account{padding:10px 12px}.account label,.account .who{flex-basis:100%}#advanced small{display:none}.chips{flex-basis:100%}h1{font-size:19px}}
 </style></head>
 <body><main>
-<header><div><h1>Kettu 额度</h1><p>把 Magpie 的额度显示到 Kettu · v0.4.1</p></div>
+<header><div><h1>Kettu 额度</h1><p>把 Magpie 的额度显示到 Kettu · v0.5.0</p></div>
 <div class="tools"><span class="running" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
 <div class="tools"><button class="primary" id="install" disabled>同步到 Kettu</button><button id="restore" disabled>移除</button></div></div>
 <p id="syncInfo"></p>
-<div class="tools"><label><input type="checkbox" id="android" disabled>同步到已配对的 Android 设备</label><small id="phoneStatus"></small></div>
-<p class="tiny">开启后，本机配对的所有 Kettu Android 客户端均可查看选中的订阅额度和汇总。邮箱会遮挡，别名、套餐和重置时间可见。手机可能缓存上次读数。仅在信任所有已配对设备时开启。</p>
+<div class="tools"><label><input type="checkbox" id="android" disabled>同步到已配对的 Kettu App (Android)</label><small id="phoneStatus"></small></div>
+<p class="tiny">开启后，与本机配对的所有 Kettu App (Android) 客户端均可查看选中的订阅额度和汇总。邮箱会遮挡，别名、套餐和重置时间可见。手机可能缓存上次读数。仅在信任所有已配对设备时开启。</p>
 <details id="details"><summary>接入说明与本机路径</summary>
 <p id="location"></p><p>首次接入或升级适配时，请完全退出 Kettu。只有在 Windows 确认窗口中选择「是」才会备份并修改 app.asar，包括用量页和设备会话模块。取消或超时后可手动接入。显示「已接入」后打开 Kettu，在「用量 → 套餐限额」查看。移除时会还原原版文件，之后不会自动重新接入。</p>
-<p>仅支持本机 Windows Kettu 0.1.65 指定版本。自定义目录可在 Magpie 插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>
+<p>插件会随额度同步检查 Windows Kettu 是否更新。遇到新构建时，只有用量页、设备会话等模块都能唯一识别，才会提示接入。结构匹配不保证新版本运行正常。不同构建单独备份，请勿跨版本还原。可在插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>
 <section><h2>显示方式</h2><div class="modes" id="modes">
 <button data-mode="auto"><b>智能</b><small id="autoHint">按厂商账号数切换</small></button>
 <button data-mode="pooled"><b>合并</b><small>同套餐合成一张卡片</small></button>

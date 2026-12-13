@@ -76,7 +76,7 @@ test('only local hosts read snapshots, expired and malformed windows disappear',
   assert.deepEqual(magpieCards([null,{bad:true}],now,x=>x),[])
 })
 
-test('refuses unknown builds and non-loopback gateways', () => {
+test('refuses invalid archives and non-loopback gateways', () => {
   assert.throws(()=>build(Buffer.from('other Kettu version')))
   assert.equal(gateway('[::]:3425'),'http://127.0.0.1:3425')
   assert.throws(()=>gateway('https://example.org'))
@@ -263,5 +263,6 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
   assert.deepEqual(calls,['/v1/magpie/quotas?kept=1','/v1/magpie/quotas?kept=1','/v1/magpie/quotas'])
   const confirmed={...headers,'X-Action-Confirm':'local-dialog'}
   assert.equal((await fetch(url+'/adapter/restore',{method:'POST',headers:confirmed})).status,200)
-  assert.deepEqual(actions,['first','restore'])
+  // Every successful gateway sync checks for a replaced Kettu build.
+  assert.deepEqual(actions,['first','first','first','restore','first'])
 })

@@ -1,13 +1,13 @@
 {
   "name": "magpie-kettu-quotas",
-  "version": "0.4.1",
-  "description": "经本机确认后适配 Windows Kettu 0.1.65，显示 Magpie 账号额度与汇总。向配对 Android 设备同步额度默认关闭。",
+  "version": "0.5.0",
+  "description": "自动识别 Windows Kettu 代码结构，经本机确认后接入 Magpie 账号额度与汇总。同步到已配对的 Kettu App (Android) 默认关闭。",
   "type": "module",
   "main": "./index.mjs",
   "license": "MIT",
   "scripts": {
     "start": "node serve.mjs",
-    "test": "node --test --test-isolation=none test/bridge.test.mjs test/android.test.mjs"
+    "test": "node --test --test-isolation=none test/bridge.test.mjs test/android.test.mjs test/structure.test.mjs"
   },
   "keywords": [
     "magpie",
@@ -32,14 +32,15 @@
     "scripts/verify-install.mjs",
     "test/bridge.test.mjs",
     "test/android.test.mjs",
+    "test/structure.test.mjs",
     "README.md",
     "LICENSE"
   ],
   "magpie": {
     "name": "Kettu 额度",
     "summary": {
-      "zh": "在 Kettu 显示 Magpie 账号额度与汇总，原生额度优先。非官方，仅支持 Windows Kettu 0.1.65。本机确认后备份并修改 app.asar（含设备会话模块），卸载前请还原。向已配对 Android 设备发送邮箱已遮挡的额度卡片，默认关闭。",
-      "en": "Shows Magpie quotas and totals in Kettu, preferring native readings. Unofficial, Windows Kettu 0.1.65 only. Backs up and modifies app.asar including device sessions after local confirmation. Restore before uninstalling. Sending quota cards with masked emails to paired Android devices is off by default."
+      "zh": "在 Kettu 显示 Magpie 账号额度与汇总，原生额度优先。非官方，自动识别 Windows Kettu 的代码结构。本机确认后备份并修改 app.asar（含设备会话模块），卸载前请还原。向已配对的 Kettu App (Android) 发送额度卡片时会遮挡邮箱。同步默认关闭。",
+      "en": "Shows Magpie quotas and totals in Kettu, preferring native readings. Unofficial. Detects compatible Windows builds by code structure. Backs up and modifies app.asar including device sessions after local confirmation. Restore before uninstalling. Sending quota cards with masked emails to all paired Kettu App (Android) clients is off by default."
     },
     "options": {
       "port": 43827,

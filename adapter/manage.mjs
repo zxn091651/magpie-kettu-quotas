@@ -5,13 +5,12 @@ import { constants } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import { join, basename, resolve } from 'node:path'
-import { adapted, desktopAdapted, previousAdapted, original, build, sha } from './archive.mjs'
-
-const upgradable = new Set([previousAdapted, desktopAdapted])
+import { identify, build, sha, archive, manifest, prepare } from './archive.mjs'
 
 const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
-const backupFor = file => file + '.magpie-0.1.65.bak'
+export const backupFor = (file, target) => file + '.magpie-' + target.version +
+  (target.structural ? '-'+target.original.slice(0,16) : '') + '.bak'
 const cache = new Map()
 
 async function digest(file, fresh = false) {
@@ -32,6 +31,34 @@ async function missingOrHash(file, fresh) {
   catch (err) { if (err.code === 'ENOENT') return null; throw err }
 }
 
+// Cache small analysis results only. Never retain the ASAR or syntax trees.
+const inspected = new Map()
+async function inspect(file,hash) {
+  const known = identify(hash)
+  if (known) return known
+  if (inspected.has(hash)) return inspected.get(hash)
+  const data=await readFile(file)
+  if (sha(data)!==hash) throw Error('检查期间资源已变化。')
+  let target
+  try {
+    const input=archive(data)
+    const {version}=manifest(input)
+    const original=input.tree.magpieQuotaSource
+    if (original!==undefined) {
+      if (typeof original!=='string' || !/^[a-f0-9]{64}$/.test(original)) return null
+      const backup=backupFor(file,{version,original,structural:true})
+      if (await missingOrHash(backup,true)!==original) return null
+      const source=await readFile(backup)
+      const rebuilt=prepare(source).target
+      if (rebuilt.original!==original || rebuilt.adapted!==hash) return null
+      target=rebuilt
+    } else target=prepare(data).target
+  } catch { target=null }
+  if (inspected.size>=12) inspected.clear()
+  inspected.set(hash,target)
+  return target
+}
+
 async function checkClosed() {
   const {stdout} = await exec(system('tasklist.exe'),['/FI','IMAGENAME eq Kettu.exe','/NH'],
     {windowsHide:true,timeout:8000})
@@ -41,11 +68,13 @@ async function checkClosed() {
 
 // A web request alone must never authorize a change to the desktop app.
 // All text is passed as data, and the dialog defaults to No on timeout.
-async function confirmLocally(action, file) {
+async function confirmLocally(action, file, target) {
   const text = action === 'install'
-    ? '允许 Magpie 安装或升级非官方 Kettu 额度适配吗？将保留原版备份并修改以下应用资源，包括用量页和设备会话模块。向已配对 Android 设备发送额度需另行开启，默认关闭。'
+    ? '允许 Magpie 安装或重新接入 0.5.0 版非官方 Kettu 额度适配吗？将保留原版备份，从原版生成并替换以下应用资源，包括用量页和设备会话模块。同步到已配对的 Kettu App (Android) 默认关闭，已保存的 Android 设置会保留。'
     : '要移除 Magpie 额度接入并还原 Kettu 原版资源吗？'
-  const message = [text, file, '请从托盘完全退出 Kettu，再选择“是”。不会自动关闭 Kettu。'].join('\n\n')
+  const note = 'Kettu '+target.version+(action==='install' && target.structural
+    ? ' 仅通过结构检查，此构建未经实机验证。' : '')
+  const message = [text, note, file, '请从托盘完全退出 Kettu，再选择“是”。不会自动关闭 Kettu。'].join('\n\n')
   const script = '$w = New-Object -ComObject WScript.Shell; $w.Popup($env:MAGPIE_CONFIRM_TEXT,120,"Magpie / Kettu",4388)'
   const {stdout} = await exec(system('WindowsPowerShell','v1.0','powershell.exe'),
     ['-NoProfile','-NonInteractive','-Command',script], {
@@ -60,22 +89,30 @@ export async function replaceArchive(action, path, ensureClosed = checkClosed, c
   if (basename(file) !== 'app.asar' || file.toLowerCase() !== resolve(path).toLowerCase())
     throw Error('请使用 Kettu 原始安装目录')
   await ensureClosed()
-  const backup = backupFor(file)
   const previous = await digest(file,true)
+  const target = await inspect(file,previous)
+  if (!target) throw Error('不支持的 Kettu 版本，停止写入。')
+  const {original,adapted} = target
+  const upgrading = target.previous.includes(previous)
+  const backup = backupFor(file,target)
   const expected = action === 'install' ? adapted : original
-  if (!upgradable.has(previous) && previous !== (action === 'install' ? original : adapted))
+  if (!upgrading && previous !== (action === 'install' ? original : adapted))
     throw Error('版本或接入状态已变化，停止写入。')
+  if (upgrading && await missingOrHash(backup,true)!==original)
+    throw Error('原版备份缺失或不匹配，已停止重新接入。')
   // All entry points (including upgrades and the CLI) require an explicit
   // local Yes before creating even the backup or a temporary file.
-  if (await confirm(action,file) !== true) return false
+  if (await confirm(action,file,target) !== true) return false
   await ensureClosed()
   if (await digest(file,true) !== previous) throw Error('确认期间资源已变化，停止写入。')
   let result
   if (action === 'install') {
     // Always rebuild from a verified original. Never stack edits or overwrite
     // the original backup with a previously adapted resource.
-    const data = await readFile(upgradable.has(previous) ? backup : file)
+    const data = await readFile(upgrading ? backup : file)
     result = build(data)
+    if (sha(result)!==expected) throw Error('适配结果与预检不一致。')
+    await ensureClosed()
     if (previous === original && await missingOrHash(backup,true) === null)
       await copyFile(file,backup,constants.COPYFILE_EXCL)
   } else result = await readFile(backup)
@@ -113,16 +150,18 @@ async function detect(root) {
   if (matches.size !== 1) return {state:matches.size ? 'multiple' : 'missing'}
   const [file] = matches
   const hash = await digest(file)
-  if (![original,adapted].includes(hash) && !upgradable.has(hash)) return {state:'unsupported',file}
-  const backup = await missingOrHash(backupFor(file))
+  const target = await inspect(file,hash)
+  if (!target) return {state:'unsupported',file}
+  const {original,version} = target
+  const backup = await missingOrHash(backupFor(file,target))
   if ((backup || hash !== original) && backup !== original) return {state:'backup',file}
-  if (upgradable.has(hash)) return {state:'upgrade',file}
-  return {state:hash === original ? 'ready' : 'installed',file}
+  const state=target.previous.includes(hash)?'upgrade':hash===original?'ready':'installed'
+  return {state,file,version,structural:!!target.structural,hasBackup:!!backup,hash}
 }
 
 export function manager(root, confirm = confirmLocally, ensureClosed = checkClosed) {
   let busy = false
-  let declined = false
+  let settled, waiting
   let phase = ''
   return {
     async status() {
@@ -132,33 +171,39 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         return result
       } catch { return {state:'unreadable'} }
     },
-    // A restored original with a backup stays restored. A recognized older
+    // A restored original with a backup stays restored. A recognized prior
     // integration with an intact backup can request an upgrade.
     async firstRun() {
-      if (declined) return true
       if (busy) return false
       busy = true
+      let current
       try {
-        const {state,file} = await detect(root)
+        const {state,file,hash,hasBackup} = await detect(root)
+        current=hash
+        if (hash && hash===settled) return true
+        if (hash!==waiting) phase=''
         if (!['ready','upgrade'].includes(state)) return true
         // If Kettu reopened during preparation we already have our backup.
         // A fresh session still respects a backup left by a manual restore.
-        if (state === 'ready' && phase !== 'waiting' && await missingOrHash(backupFor(file)) !== null) return true
-        const accepted = await replaceArchive('install',file,ensureClosed,async (action,path)=>{
+        if (state === 'ready' && hash!==waiting && hasBackup) return true
+        await replaceArchive('install',file,ensureClosed,async (action,path,target)=>{
           phase = 'confirming'
-          if (await confirm(action,path) !== true) return false
+          if (await confirm(action,path,target) !== true) return false
           phase = 'installing'
           return true
         })
         phase = ''
-        // A refusal or timeout ends automatic attempts for this session.
-        declined = !accepted
+        // Do not ask again for the same build, including after cancellation.
+        settled=hash
+        waiting=undefined
         return true
       } catch (error) {
         if (error.code === 'KETTU_RUNNING') {
+          waiting=current
           phase = 'waiting'
           return false
         }
+        settled=current
         phase = 'blocked'
         return true
       } finally { busy = false }

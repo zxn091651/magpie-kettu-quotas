@@ -130,18 +130,19 @@ function draw(next) {
   const links={
     waiting:'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
     confirming:'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 升级后可同步到 Android',
+    upgrade:'检测到其他版本的接入 · 可从原版备份重新接入 0.5.0',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
-    ready:'未接入 · 已识别 Kettu 0.1.65',installed:'已接入 · 在 Kettu「用量 → 套餐限额」查看',
+    ready:'未接入 · 已识别 Kettu '+link.version,installed:'已接入 Kettu '+link.version+' · 在「用量 → 套餐限额」查看',
     missing:'未找到 Kettu，请检查安装目录',multiple:'发现多个 Kettu，请在插件选项指定 kettuDir',
-    unsupported:'当前 Kettu 版本暂不支持',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
+    unsupported:'无法确认全部模块或文件校验失败，已停止接入',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
   }
-  el('connection').textContent=links[link.state] || '暂时无法检测'
+  el('connection').textContent=(links[link.state] || '暂时无法检测')+
+    (link.structural?' · 结构匹配，未经实机验证':'')
   el('connection').className=connected?'green':''
   el('location').textContent=link.file || '未定位到本机资源文件'
   el('install').disabled=!connected && !['ready','upgrade','blocked'].includes(link.state)
-  el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'升级接入':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
+  el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
   el('restore').disabled=!connected && link.state!=='upgrade'
   el('syncInfo').textContent=(prefs.keptOnly?'每 30 秒同步 Magpie 缓存':'每 30 秒向 Magpie 请求最新额度')+' · Kettu 用量页打开时每 15 秒读取一次'
   el('status').className='running'+(data.error?' bad':'')
@@ -239,7 +240,7 @@ el('restore').onclick=()=>sync('adapter/restore')
 el('refresh').onclick=()=>reload?location.reload():sync('refresh')
 sync('status')
 function poll(){
-  const pending=['waiting','installing'].includes(data?.adapter.state)
+  const pending=['waiting','confirming','installing'].includes(data?.adapter.state)
   setTimeout(async()=>{
     const editing=document.activeElement?.matches?.('input[type=number],select')
     if(!editing) await sync('status')
