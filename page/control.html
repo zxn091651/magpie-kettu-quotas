@@ -72,7 +72,7 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 @media(max-width:700px){#usagePanel .modes{grid-template-columns:1fr}#usagePanel .modes strong{font-size:18px}#usagePanel .modes button{padding:8px 12px}}
 </style></head>
 <body><main>
-<header><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.2</p></div>
+<header><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.3</p></div>
 <div class="tools"><span class="running waiting" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
@@ -90,13 +90,13 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 <small id="cacheHelp" role="status">1–86400 秒，默认 15 秒</small>
 </div>
 <p id="syncInfo"></p>
-<div class="title"><b>Kettu App (Android)</b><small>新安装默认同步到所有已配对的 Android 设备，可分别关闭</small></div>
+<div class="title"><b>Kettu App (Android)</b><small>两项默认关闭。从旧版首次升级后，请重新勾选需要同步的项目。</small></div>
 <div class="phoneOptions">
 <div><label><input type="checkbox" id="android" disabled>同步套餐额度</label><small id="phoneStatus"></small></div>
 <div><label><input type="checkbox" id="androidUsage" disabled>同步用量</label><small id="phoneUsageStatus" role="status"></small></div>
 </div>
 <p class="tiny" id="phoneHelp" hidden></p>
-<p class="tiny">额度会遮挡邮箱，别名可能可见。用量同步覆盖全部网关，包括远程及未归属调用的模型、Token、请求、缓存和费用汇总。选择「仅 Kettu 会话」保留原生统计。手机端不会回传接收状态。</p>
+<p class="tiny">勾选后，所有已配对的 Android 设备都能接收所选数据。额度会遮挡邮箱，别名可能可见。用量覆盖全部网关，包括远程及未归属调用的模型、Token、请求、缓存和费用汇总。选择「仅 Kettu 会话」保留原生统计。手机端不会回传接收状态。</p>
 <details id="details"><summary>接入说明与本机路径</summary>
 <p id="location"></p><p>首次接入或升级适配时，请完全退出 Kettu。只有在 Windows 确认窗口中选择「是」才会备份并修改 app.asar，包括用量页和设备会话模块。取消或超时后可手动接入。显示「已接入」后打开 Kettu，在「用量 → 套餐限额」查看。移除时会还原原版文件，之后不会自动重新接入。</p>
 <p>插件检查 Windows Kettu 更新，只对已验证 SHA-256 的构建自动提示接入。其他可识别构建可手动尝试一次兼容。不同构建单独备份，请勿跨版本还原。可在插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>

@@ -90,15 +90,16 @@ test('remote views retain a native-only model, a gateway-only model and partial 
   assert.equal(remoteTotals([['bad',1,3,5]]),null)
   assert.equal(remoteTotals([]).total.native,0)
 })
-test('Android usage shares all gateway totals by default and honors opt-out',()=>{
-  assert.equal(preferences({android:true,usage:true}).androidUsage,true)
+test('Android usage needs explicit consent independent of quotas and covers the whole gateway',()=>{
+  assert.equal(preferences({android:true,usage:true}).androidUsage,false)
+  assert.equal(preferences({androidAll:true}).androidUsage,false)
   assert.equal(preferences({androidUsage:'true',usage:true}).androidUsage,false)
   assert.equal(preferences({androidUsage:true,usage:true}).androidUsage,true)
   assert.equal(preferences({androidUsage:true,usage:true,chartMode:'native'}).androidUsage,false)
   assert.equal(preferences({androidUsage:true,usage:false}).usage,true)
   const full={androidUsage:true,androidAll:true,usage:true}
   assert.equal(preferences(full).androidAll,true)
-  assert.equal(preferences().androidAll,true)
+  assert.equal(preferences().androidAll,false)
   assert.equal(preferences({...full,androidAll:false}).androidAll,true)
   for(const patch of [{androidUsage:false},{chartMode:'native'}])
     assert.equal(preferences({...full,...patch}).androidAll,false)

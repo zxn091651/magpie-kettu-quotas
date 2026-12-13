@@ -1,0 +1,3 @@
+[test]
+# Keep local release copies in dist/ out of the development test run.
+root = "./test"
