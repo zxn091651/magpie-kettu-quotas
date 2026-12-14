@@ -19,8 +19,9 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v70=version==='0.1.70'
-  const newer=v70||version==='0.1.69'
+  const v71=version==='0.1.71'
+  const recent=v71||version==='0.1.70'
+  const newer=recent||version==='0.1.69'
   let phoneProjection
   const next=newer||version==='0.1.68'
   console.log('Kettu',version)
@@ -49,27 +50,27 @@ try {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
     const shared=patched.bytes(paths.plans).toString()
-    const labels=patched.bytes(v70?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    const labels=patched.bytes(v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
     function part(text,start,end) {
       const i=text.indexOf(start), j=text.indexOf(end,i)
       assert.ok(i>=0 && j>i,start)
       return text.slice(i,j)
     }
     // Reproduce the exact Intl.ListFormat failure with the original footer.
-    const agents=patched.bytes(v70?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const agents=patched.bytes(v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
     const lookup=runInNewContext(part(agents,'function re(e,n=null)','function Q(e,t)')+';re',{
-      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[v70?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
+      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
     function panelHarness(page) {
       const jsx=(tag,props)=>({tag,props})
       const ui=runInNewContext(part(page,'function Cn(e)','function wn(')+
         part(page,'function Gr({page:e})','function Kr(')+
-        part(page,'function di({page:e',v70?'L(a,`Alert02Icon`':newer?'L(i,`Alert02Icon`':next?'F(i,`Alert02Icon`':'F(a,`Alert02Icon`')+';({footer:di,filter:Gr})',{
+        part(page,'function di({page:e',recent?'L(a,`Alert02Icon`':newer?'L(i,`Alert02Icon`':next?'F(i,`Alert02Icon`':'F(a,`Alert02Icon`')+';({footer:di,filter:Gr})',{
         q:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Yt:()=>0,
         nt:{getState:()=>({})},vt:()=>[],at:lookup,$:{jsx,jsxs:jsx},Z:'icon',Y:fn=>fn({filters:{agent:'all'}}),Ht:'agentMark',
         K:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Xt:()=>0,
         rt:{getState:()=>({})},yt:()=>[],ot:lookup,li:()=>'',ui:()=>'',Q:{jsx,jsxs:jsx},
         X:'icon',d:'i',J:fn=>fn({filters:{agent:'all'}}),Ur:'menu',Ut:'agentMark',x:'filter',
-        ...(v70?{J:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),tt:{getState:()=>({})},
+        ...(recent?{J:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),tt:{getState:()=>({})},
           _t:()=>[],it:lookup,X:fn=>fn({filters:{agent:'all'}}),C:'icon',m:'i'}:{})})
       return page=>({foot:ui.footer({page,agent:'all',unpriced:0}).props.children[2].props.children,
         choices:ui.filter({page})?.props.choices})
@@ -109,15 +110,18 @@ try {
       W:0,K:0,V:()=>hosts,hn:()=>'',H:()=>true,E:()=>start,D:()=>1,v:()=>0,re:()=>range,
       ae:()=>range,ee:()=>({kind:'sameTime',range}),x:()=>bounds,te:()=>true,ie:()=>bounds,
       b:()=>start,T:()=>[{from:start,offset:0}],gn:new Map(),transport:async()=>native,C:(...args)=>context.transport(...args)}
-    if(v70) Object.assign(context,{B:context.V,yn:context.hn,V:context.H,H:context.gn,
+    if(v71) Object.assign(context,{B:context.z,xn:context.hn,se:()=>0,T:context.D,
+      C:context.x,S:context.v,x:context.T,Sn:context.gn,D:e=>String(e),O:(...args)=>context.transport(...args)})
+    else if(recent) Object.assign(context,{B:context.V,yn:context.hn,V:context.H,H:context.gn,
       v:context.E,C:context.D,E:e=>String(e),D:(...args)=>context.transport(...args),y:context.T,
       ne:context.re,ie:context.ae,re:context.ie,oe:()=>0})
     else if(newer) Object.assign(context,{B:context.z,vn:context.hn,y:context.E,T:context.D,E:context.v,
       ne:context.re,ie:context.ae,S:context.x,re:context.ie,x:context.b,b:()=>[{from:start,offset:0}],yn:context.gn,
       v:(...args)=>context.C(...args)})
-    const core=newer?part(host,v70?'var Ut=2e3,Wt=':'var Ht=2e3,Ut=',v70?'var Jt=3e4':'var qt=3e4')+part(host,'async function Tn(e,t)','async function kn(e)'):
+    const core=v71?part(host,'var Gt=2e3,Kt=','var Xt=3e4')+part(host,'async function On(e,t)','async function Mn(e)'):
+      newer?part(host,recent?'var Ut=2e3,Wt=':'var Ht=2e3,Ut=',recent?'var Jt=3e4':'var qt=3e4')+part(host,'async function Tn(e,t)','async function kn(e)'):
       part(host,'var Bt=2e3,Vt=','var Gt=3e4')+part(host,'async function Sn(e,t)','async function En(e)')
-    const refresh=runInNewContext(core+host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')+(newer?';En':';Cn'),context)
+    const refresh=runInNewContext(core+host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')+(v71?';kn':newer?';En':';Cn'),context)
     for(const [mode,expected] of [['native',50],['smart',150],['magpie',200]]) {
       await writeFile(preferences,JSON.stringify({usage:true,chartMode:mode}))
       await writeFile(usagePath,JSON.stringify({...usage,mode,version:mode==='smart'?2:1,buckets:mode==='smart'?[bucket]:usage.buckets}))
@@ -188,10 +192,10 @@ try {
     // Use the actual renderer store and query code. Only the host transport
     // and the session cache contents are fixtures.
     const sessions=patched.bytes('out/renderer/assets/'+modern.sessions).toString()
-    assert.ok(sessions.includes(v70?'Y as Q':'Y as X') && sessions.includes(v70?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
+    assert.ok(sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
     const tray=patched.bytes('out/renderer/assets/'+modern.tray).toString()
-    assert.ok(tray.includes(v70?'x as ar':newer?'x as or':'x as rr'))
-    context.magpieHostOf=runInNewContext(part(tray,v70?'var en=`kettu-host:`':next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',v70?'function nn(e)':next?'function tn(e)':'function en(e)')+';x')
+    assert.ok(tray.includes(recent?'x as ar':newer?'x as or':'x as rr'))
+    context.magpieHostOf=runInNewContext(part(tray,v71?'var rn=`kettu-host:`':recent?'var en=`kettu-host:`':next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',v71?'function on(e)':recent?'function nn(e)':next?'function tn(e)':'function en(e)')+';x')
     const remote='a'.repeat(32)
     const entries={a:{projectPath:'kettu-host:'+remote+':/example',agentId:'codex',acpSessionId:'remote-session'}}
     context.magpieSessionStore={getState:()=>({byId:entries})}
@@ -284,6 +288,29 @@ try {
     hosts=[null,remote]
     remoteReply=null
     await expectTotal(175) // failed remote must not consume the local gateway copy
+    if(v71) {
+      // Exercise the actual selector and online check, including reconnection.
+      const hostList=patched.bytes('out/renderer/assets/hosts-DjVBdTqi.js').toString()
+      assert.ok(host.includes('import{F as p,P as m,_ as h,d as g,m as _,s as v}from"./hosts-DjVBdTqi.js"'))
+      assert.ok(hostList.includes('M as _') && hostList.includes('V as d') && hostList.includes('G as m'))
+      const picker=runInNewContext(part(hostList,'function G(e,t,n=[]','function $e(')+
+        part(hostList,'function et(e,t)','function tt()')+';G')
+      const peer={id:remote,connection:{state:'offline'}}
+      const selectors=runInNewContext(part(host,'function V(){return _(g(','function yn(')+
+        part(host,'function H(e){return e===null||g(','var Sn=new Me')+';({V,H})',
+        {_:picker,g:x=>x,h:{getState:()=>[peer]},B:context.B})
+      Object.assign(context,selectors)
+      remoteReply=reply(120)
+      await expectTotal(175)
+      peer.connection.state='online'
+      await expectTotal(195)
+      state.hostFilter=remote
+      await expectTotal(120)
+      state.hostFilter='this-computer'
+      await expectTotal(50)
+      state.hostFilter=null
+      Object.assign(context,{V:()=>hosts,H:()=>true})
+    }
     console.log('Remote smart merge OK: shared, partial, independent, ambiguous, remote only and offline')
     // Drive the whole pipeline from independent provider responses to the
     // patched Kettu store. Each pair shares a model, session and response ID.
@@ -391,6 +418,7 @@ try {
           reads++
           return {...remoteReply,days:[{...original,day:query.dayStarts.length-2}]}
         }})
+      if(v71) Object.assign(context,{h:context.p,g:x=>x,_:x=>x})
       context.window.dispatchEvent=()=>{}
       context.window.kettu.magpieRevision=async()=>[stamp,'1']
       const tick=runInNewContext('magpieTick',context)
@@ -424,7 +452,14 @@ try {
     await refresh()
     assert.equal(state.page.summary,native)
     console.log('Usage preview OK: native, smart, gateway, prices, time bins, remote and expiry')
-    if(v70) {
+    if(v71) {
+      assert.ok(shared.includes('export { yc as magpieNativeRings }'))
+      const scope=runInNewContext(part(labels,'var jS=','function LS(')+
+        part(labels,'function KS(','function qS(')+';({fe:$,re:KS})')
+      plans=runInNewContext(part(shared,'function ac(','var oc=')+
+        part(shared,'var hc=6e4','var $=')+part(shared,'function wc(','function Tc(')+
+        part(shared,'var Ac=7*Q','export{')+';({magpieNativeRings:yc,n:wc,r:Mc})',scope)
+    } else if(recent) {
       assert.ok(shared.includes('export { gc as magpieNativeRings }'))
       const scope=runInNewContext(part(labels,'var CS=','function kS(')+
         part(labels,'function RS(','function zS(')+';({me:$,_:RS})')
@@ -463,9 +498,9 @@ try {
       Q:{useRef:()=>({}),useState:v=>[Array.isArray(v)?items:typeof v==='function'?v():v===false?true:v,()=>{}],useEffect:()=>{}},
       magpieNativeRings:plans.magpieNativeRings,$t:()=>'left',m:()=>'zh-CN',q:plans.r,xe:plans.n,
       Je:()=>'',sn:'switch',ur:'plan',lr:'resets',Z:'icon',t:'down',$:{jsx,jsxs:jsx}}
-    if(v70) Object.assign(context,{
+    if(recent) Object.assign(context,{
       J:context.E,N:context.re,ft:context._t,et:context.i,ct:context.pt,ht:context.bt,ae:context.U,
-      K:context.m,ve:plans.r,G:plans.n,Xe:context.Je,on:'switch',dr:'plan',ur:'resets',S:'down',
+      K:context.m,ve:plans.r,G:plans.n,Xe:context.Je,[v71?'an':'on']:'switch',dr:'plan',ur:'resets',S:'down',
     })
     else if(newer) Object.assign(context,{
       q:context.E,N:context.re,pt:context._t,tt:context.i,lt:context.pt,gt:context.bt,oe:context.U,

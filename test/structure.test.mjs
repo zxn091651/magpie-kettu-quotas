@@ -74,7 +74,7 @@ function pack(files) {
 }
 
 test('an exact structural match never authorizes an unknown hash, even for a listed version',()=>{
-  for(const version of ['1.23.456','0.1.65','0.1.67','0.1.68','0.1.69','0.1.70']) {
+  for(const version of ['1.23.456','0.1.65','0.1.67','0.1.68','0.1.69','0.1.70','0.1.71']) {
     const files=fixture(version), raw=pack(files)
     assert.deepEqual(discover(new Map(Object.entries(files)),paths.main).paths,paths)
     assert.throws(()=>prepare(raw),err=>err.message.includes('暂不支持 Kettu '+version) &&
@@ -117,7 +117,7 @@ test('unknown versions and same-version repacks block automatic, manual and CLI 
     let prompts=0
     const yes=async()=>{prompts++;return true}
     const app=manager(dir,yes,async()=>{})
-    for(const version of ['1.23.456','0.1.68','0.1.69','0.1.70']) {
+    for(const version of ['1.23.456','0.1.68','0.1.69','0.1.70','0.1.71']) {
       const raw=pack(fixture(version))
       await writeFile(file,raw)
       const state=await app.status()

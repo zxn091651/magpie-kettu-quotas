@@ -16,6 +16,8 @@ try {
   const {version,original,adapted,previous}=target
   assert.equal(original,digest)
   const backup=backupFor(file,target)
+  if (!['0.1.65','0.1.67'].includes(version))
+    assert.equal(backup,file+'.magpie-'+version+'-'+original.slice(0,16)+'.bak')
   const other=file+'.magpie-'+(version==='0.1.67'?'0.1.65':'0.1.67')+'.bak'
   console.log('Kettu',version)
   await writeFile(join(home,'Kettu.exe'),'test marker only')

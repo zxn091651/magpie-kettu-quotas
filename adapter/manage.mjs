@@ -10,7 +10,7 @@ import { identify, build, sha, unsupportedBuild, archive, prepareTrial } from '.
 const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
 export const backupFor = (file, target) => file + '.magpie-' + target.version +
-  (target.experimental || ['0.1.68','0.1.69','0.1.70'].includes(target.version) ? '-'+target.original.slice(0,16) : '') + '.bak'
+  (target.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71'].includes(target.version) ? '-'+target.original.slice(0,16) : '') + '.bak'
 const cache = new Map()
 
 async function digest(file, fresh = false) {
@@ -74,7 +74,7 @@ async function checkClosed() {
 // All text is passed as data, and the dialog defaults to No on timeout.
 async function confirmLocally(action, file, target) {
   const text = action === 'install'
-    ? '允许安装 Magpie 额度与用量图表适配吗？将备份并修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。0.1.69 和 0.1.70 开启用量同步后还会发送已匹配的本机和远端项目目录名，保留此前的同步选择。'
+    ? '允许安装 Magpie 额度与用量图表适配吗？将备份并修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。0.1.69、0.1.70 和 0.1.71 开启用量同步后还会发送已匹配的本机和远端项目目录名，保留此前的同步选择。'
     : '要移除 Magpie 额度接入并还原 Kettu 原版资源吗？'
   const warning=target.experimental?(action==='install'?
     '仅尝试一次兼容。插件尚未验证此构建，接入可能导致 Kettu 无法启动。将先备份原版。下次尝试需重新授权。\n\n':
