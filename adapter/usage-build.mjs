@@ -14,6 +14,7 @@ export const chartAssets = {
   '0.1.67':{host:'host-scope-BjlM_WnR.js',worker:'worker-6078abce.js',sessions:'sessions-LzqcCYRh.js',tray:'tray-shared-DtGWt9z7.js'},
   '0.1.68':{host:'host-scope-B6cRcX0K.js',worker:'worker-80791cb5.js',sessions:'sessions-Cq1kcpvM.js',tray:'tray-shared-BCcWyqOy.js'},
   '0.1.69':{host:'host-scope-CMQJznaY.js',worker:'worker-80791cb5.js',sessions:'sessions-DWPxhOVw.js',tray:'tray-shared-Bevq401k.js'},
+  '0.1.70':{host:'host-scope-LUm-fvkm.js',worker:'worker-80791cb5.js',sessions:'sessions-Bm6NuBpp.js',tray:'tray-shared-DHnsuI8N.js'},
 }
 export function trialAssets(input) {
   const renderer='out/renderer/assets/', chunks='out/main/chunks/'
@@ -36,8 +37,14 @@ export function trialAssets(input) {
   }
   const code=read(host)
   const newer=code.includes('function V(){return h(m(p.getState()),B.getState().hostFilter)}')
-  const [store,id]=binding(sessions,'X'), [shared,fn]=binding(tray,newer?'or':'rr')
-  const checks=newer?[
+  const v70=code.includes('function B(){return h(m(p.getState()),z.getState().hostFilter)}')
+  const [store,id]=binding(sessions,v70?'Q':'X'), [shared,fn]=binding(tray,v70?'ar':newer?'or':'rr')
+  const checks=v70?[
+    'function B(){return h(m(p.getState()),z.getState().hostFilter)}',
+    'function Y(){G?xn=!0:G=En().finally(', 'function On(e,t,n,r,i,a){return{dayStarts:n,',
+    'function En(){let e=++W,t=K,n=B(),r=yn(n),i=n.filter(V);',
+    'function R(e){if(e.length===1)return e[0];let t=e.map(e=>e.first)',
+  ]:newer?[
     'function V(){return h(m(p.getState()),B.getState().hostFilter)}',
     'function Y(){G?xn=!0:G=En().finally(', 'function On(e,t,n,r,i,a){return{dayStarts:n,',
     'function En(){let e=++W,t=K,n=V(),r=vn(n),i=n.filter(H);',
@@ -47,15 +54,17 @@ export function trialAssets(input) {
     'function Y(){G?vn=!0:G=Cn().finally(', 'function Tn(e,t,n,r,i,a){return{dayStarts:n,',
     'function Cn(){let e=++W,t=K,n=V(),r=hn(n),i=n.filter(H);',
   ]
-  if(!store.includes(id+'=x()((e,t)=>({byId:{},regeneratingTitles:') ||
-    !shared.includes('function '+fn+'(e){return e.startsWith($t)?en.exec(e)?.[1]??null:null}') ||
-    ![...checks,'function H(e){return e===null||m(p.getState()).find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
+  const hostBody=v70?'e.startsWith(en)?tn.exec(e)?.[1]':'e.startsWith($t)?en.exec(e)?.[1]'
+  if(!store.includes(id+'='+(v70?'b':'x')+'()((e,t)=>({byId:{},regeneratingTitles:') ||
+    !shared.includes('function '+fn+'(e){return '+hostBody+'??null:null}') ||
+    ![...checks,'function '+(v70?'V':'H')+'(e){return e===null||m(p.getState()).find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
     throw Error('用量刷新或电脑归属接口已变化。')
-  return {host,sessions,tray,worker,layout:newer?'0.1.69':'0.1.68'}
+  return {host,sessions,tray,worker,layout:v70?'0.1.70':newer?'0.1.69':'0.1.68'}
 }
 
 export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
-  const newer=version==='0.1.69'
+  const v70=version==='0.1.70'
+  const newer=v70||version==='0.1.69'
   const modern=newer||version==='0.1.68'
   const hostPath='out/renderer/assets/'+files.host
   const worker=input.bytes('out/main/chunks/'+files.worker).toString()
@@ -110,10 +119,10 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     'const selectedHosts=n;try{const mg=await magpieContext(selectedHosts,a);if(e!==W)return;let n=s?.key===r?s.summary.first:null;')
   // Bundle symbols are pinned per layout. Replace only complete, unique anchors.
   const query=(newer?'On':'Tn')+'(e,a.scope,t,n?h:null,a.model,a.project)'
-  const transport=newer?'Tn(i,async r=>[r,await v':'Sn(i,async r=>[r,await C'
+  const transport=v70?'Tn(i,async r=>[r,await D':newer?'Tn(i,async r=>[r,await v':'Sn(i,async r=>[r,await C'
   host=replace(host,'new Map(await '+transport+'(r,`usage.summary`,'+query+')]))',
     'magpieQuery(mg,i,'+query+')')
-  host='import{X as magpieSessionStore}from"./'+files.sessions+'";import{'+(newer?'or':'rr')+' as magpieHostOf}from"./'+files.tray+'";\n'+host
+  host='import{'+(v70?'Q':'X')+' as magpieSessionStore}from"./'+files.sessions+'";import{'+(v70?'ar':newer?'or':'rr')+' as magpieHostOf}from"./'+files.tray+'";\n'+host
   const watch='function '+(newer?'Cn':'bn')+'(e){'
   const refresh='async function '+(newer?'kn':'En')+'(e){'
   host=replace(host,watch+'if(U=e,!e)return;',watch+'magpieWatch(e);if(U=e,!e)return;')
@@ -167,7 +176,12 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       labelLookup='\n    await magpieNames.apply(snapshot)'
     }
     hooks+='\n'+preview+'\n'+polling
-    if(newer) {
+    if(v70) {
+      hooks=replace(hooks,'Sn(hosts,async h=>[h,await C(', 'Tn(hosts,async h=>[h,await D(')
+      hooks=replace(hooks,"await C(host,'usage.summary',query)","await D(host,'usage.summary',query)")
+      hooks=replace(hooks,'host!==null && H(host)','host!==null && V(host)')
+      hooks=replace(hooks,'&& V().length','&& B().length')
+    } else if(newer) {
       hooks=replace(hooks,'z.getState().hostFilter','B.getState().hostFilter')
       hooks=replace(hooks,'z.getState().loading','B.getState().loading')
       hooks=replace(hooks,'Sn(hosts,async h=>[h,await C(', 'Tn(hosts,async h=>[h,await v(')
@@ -211,7 +225,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   edits[hostPath]=host+'\nconst magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+summary+'\n'+hooks
   // Magpie is a usage series, not a registered agent. Never resolve its name
   // through the agent registry or ask AgentMark for an unavailable SVG.
-  const store='let t='+(newer?'nt':'rt')+'.getState();'
+  const store='let t='+(v70?'tt':newer?'nt':'rt')+'.getState();'
   const logo=newer?'(0,$.jsx)(Ht,{agent:e,size:16})':'(0,Q.jsx)(Ut,{agent:e,size:16})'
   let page=replace(edits[paths.usage],'function Cn(e){'+store,
     'function Cn(e){if(e==="Magpie")return "Magpie";'+store)

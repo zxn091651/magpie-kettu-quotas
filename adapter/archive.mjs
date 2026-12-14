@@ -12,6 +12,10 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 // Recognize exact prior outputs, including local 0.6.x builds on rollback.
 // Always rebuild from the matching, verified original, never from these files.
 const builds = [
+  {version:'0.1.70',
+    original:'e7369fa4a37ccbb595aceb007eb89922c486a8c5d4cf299e4ae4065d5da227d9',
+    adapted:'181a42a557e786b8d6a352b8b85978f7c4ef86b917e7f5e634af223c9572788c',
+    previous:[]},
   {version:'0.1.69',
     original:'7a4fbf747ed7ce01fa6fa43df1aea33eebe1edbf337f2319857d2f83f887e0b0',
     adapted:'3da626f34216da3d362f0359eb588e557f1168bbcf029df2a0697cf89b6572ca',

@@ -10,7 +10,7 @@ import {chartAssets} from '../adapter/usage-build.mjs'
 
 const bytes=await readFile(process.argv[2])
 const verified=identify(sha(bytes))
-assert.ok(['0.1.68','0.1.69'].includes(verified?.version) && verified.original===sha(bytes))
+assert.ok(['0.1.68','0.1.69','0.1.70'].includes(verified?.version) && verified.original===sha(bytes))
 const {start,entry,bytes:content}=archive(bytes)
 function mutate(file,before,after) {
   const prev=content(file), next=Buffer.from(prev.toString().replace(before,after))
@@ -27,7 +27,9 @@ const raw=mutate('package.json',verified.version,trialVersion)
 const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
-const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,'function V(){return h(m(p.getState())','function V(){return h(m(w.getState())')
+const selection=verified.version==='0.1.70'?'B':'V'
+const anchor='function '+selection+'(){return h(m(p.getState())'
+const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace('p.getState','w.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const root=await mkdtemp(join(tmpdir(),'kettu-trial-'))
 const dir=join(root,'resources'), file=join(dir,'app.asar')
