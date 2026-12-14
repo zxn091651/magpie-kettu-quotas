@@ -16,6 +16,7 @@ export const chartAssets = {
   '0.1.69':{host:'host-scope-CMQJznaY.js',worker:'worker-80791cb5.js',sessions:'sessions-DWPxhOVw.js',tray:'tray-shared-Bevq401k.js'},
   '0.1.70':{host:'host-scope-LUm-fvkm.js',worker:'worker-80791cb5.js',sessions:'sessions-Bm6NuBpp.js',tray:'tray-shared-DHnsuI8N.js'},
   '0.1.71':{host:'host-scope-Djt_Sdyg.js',worker:'worker-ff1ec704.js',sessions:'sessions-CKDKPH9W.js',tray:'tray-shared-BUUWVQEt.js'},
+  '0.1.72':{host:'host-scope-DC8URUXX.js',worker:'worker-ff1ec704.js',sessions:'sessions-CBSU9xnn.js',tray:'tray-shared-CzxXkjGD.js'},
 }
 export function trialAssets(input) {
   const renderer='out/renderer/assets/', chunks='out/main/chunks/'
@@ -66,16 +67,19 @@ export function trialAssets(input) {
   ]
   const hostBody=v71?'e.startsWith(rn)?an.exec(e)?.[1]':v70?'e.startsWith(en)?tn.exec(e)?.[1]':'e.startsWith($t)?en.exec(e)?.[1]'
   const hosts=v71?'g(h.getState())':'m(p.getState())'
-  if(!store.includes(id+'='+(recent?'b':'x')+'()((e,t)=>({byId:{},regeneratingTitles:') ||
+  const storeAnchor=recent && v71 && store.includes(id+'=te()((e,t)=>({byId:{},regeneratingTitles:')
+    ? id+'=te()((e,t)=>({byId:{},regeneratingTitles:'
+    : id+'='+(recent?'b':'x')+'()((e,t)=>({byId:{},regeneratingTitles:'
+  if(store.split(storeAnchor).length!==2 ||
     !shared.includes('function '+fn+'(e){return '+hostBody+'??null:null}') ||
     ![...checks,'function '+(v70?'V':'H')+'(e){return e===null||'+hosts+'.find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
     throw Error('用量刷新或电脑归属接口已变化。')
-  return {host,sessions,tray,worker,layout:v71?'0.1.71':v70?'0.1.70':newer?'0.1.69':'0.1.68'}
+  return {host,sessions,tray,worker,layout:v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
 }
 
 export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
   const v70=version==='0.1.70'
-  const v71=version==='0.1.71'
+  const v71=version==='0.1.71'||version==='0.1.72'
   const recent=v70||v71
   const newer=recent||version==='0.1.69'
   const modern=newer||version==='0.1.68'
@@ -239,7 +243,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   edits[hostPath]=host+'\nconst magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+summary+'\n'+hooks
   // Magpie is a usage series, not a registered agent. Never resolve its name
   // through the agent registry or ask AgentMark for an unavailable SVG.
-  const store='let t='+(recent?'tt':newer?'nt':'rt')+'.getState();'
+  const store='let t='+(version==='0.1.72'?'nt':recent?'tt':newer?'nt':'rt')+'.getState();'
   const logo=newer?'(0,$.jsx)(Ht,{agent:e,size:16})':'(0,Q.jsx)(Ut,{agent:e,size:16})'
   let page=replace(edits[paths.usage],'function Cn(e){'+store,
     'function Cn(e){if(e==="Magpie")return "Magpie";'+store)

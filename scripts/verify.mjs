@@ -19,7 +19,7 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v71=version==='0.1.71'
+  const v71=version==='0.1.71'||version==='0.1.72'
   const recent=v71||version==='0.1.70'
   const newer=recent||version==='0.1.69'
   let phoneProjection
@@ -50,14 +50,14 @@ try {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
     const shared=patched.bytes(paths.plans).toString()
-    const labels=patched.bytes(v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    const labels=patched.bytes(version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
     function part(text,start,end) {
       const i=text.indexOf(start), j=text.indexOf(end,i)
       assert.ok(i>=0 && j>i,start)
       return text.slice(i,j)
     }
     // Reproduce the exact Intl.ListFormat failure with the original footer.
-    const agents=patched.bytes(v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const agents=patched.bytes(version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
     const lookup=runInNewContext(part(agents,'function re(e,n=null)','function Q(e,t)')+';re',{
       k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
     function panelHarness(page) {
@@ -66,7 +66,7 @@ try {
         part(page,'function Gr({page:e})','function Kr(')+
         part(page,'function di({page:e',recent?'L(a,`Alert02Icon`':newer?'L(i,`Alert02Icon`':next?'F(i,`Alert02Icon`':'F(a,`Alert02Icon`')+';({footer:di,filter:Gr})',{
         q:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Yt:()=>0,
-        nt:{getState:()=>({})},vt:()=>[],at:lookup,$:{jsx,jsxs:jsx},Z:'icon',Y:fn=>fn({filters:{agent:'all'}}),Ht:'agentMark',
+        nt:{getState:()=>({})},vt:()=>[],at:lookup,$:{jsx,jsxs:jsx},Z:'icon',_:'icon',E:'icon',Y:fn=>fn({filters:{agent:'all'}}),Ht:'agentMark',
         K:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Xt:()=>0,
         rt:{getState:()=>({})},yt:()=>[],ot:lookup,li:()=>'',ui:()=>'',Q:{jsx,jsxs:jsx},
         X:'icon',d:'i',J:fn=>fn({filters:{agent:'all'}}),Ur:'menu',Ut:'agentMark',x:'filter',
@@ -118,6 +118,9 @@ try {
     else if(newer) Object.assign(context,{B:context.z,vn:context.hn,y:context.E,T:context.D,E:context.v,
       ne:context.re,ie:context.ae,S:context.x,re:context.ie,x:context.b,b:()=>[{from:start,offset:0}],yn:context.gn,
       v:(...args)=>context.C(...args)})
+    if(version==='0.1.72') Object.assign(context,{ce:()=>0,x:()=>start,T:()=>1,ie:()=>range,
+      oe:()=>range,te:()=>({kind:'sameTime',range}),w:()=>bounds,ne:()=>true,ae:()=>bounds,
+      C:(date,days)=>date+days*86400000,S:()=>[{from:start-40*86400000,offset:0}]})
     const core=v71?part(host,'var Gt=2e3,Kt=','var Xt=3e4')+part(host,'async function On(e,t)','async function Mn(e)'):
       newer?part(host,recent?'var Ut=2e3,Wt=':'var Ht=2e3,Ut=',recent?'var Jt=3e4':'var qt=3e4')+part(host,'async function Tn(e,t)','async function kn(e)'):
       part(host,'var Bt=2e3,Vt=','var Gt=3e4')+part(host,'async function Sn(e,t)','async function En(e)')
@@ -192,7 +195,7 @@ try {
     // Use the actual renderer store and query code. Only the host transport
     // and the session cache contents are fixtures.
     const sessions=patched.bytes('out/renderer/assets/'+modern.sessions).toString()
-    assert.ok(sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
+    assert.ok(version==='0.1.72' ? sessions.includes('X as Q') && sessions.includes('X=te()((e,t)=>({byId:') : sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
     const tray=patched.bytes('out/renderer/assets/'+modern.tray).toString()
     assert.ok(tray.includes(recent?'x as ar':newer?'x as or':'x as rr'))
     context.magpieHostOf=runInNewContext(part(tray,v71?'var rn=`kettu-host:`':recent?'var en=`kettu-host:`':next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',v71?'function on(e)':recent?'function nn(e)':next?'function tn(e)':'function en(e)')+';x')
@@ -290,8 +293,9 @@ try {
     await expectTotal(175) // failed remote must not consume the local gateway copy
     if(v71) {
       // Exercise the actual selector and online check, including reconnection.
-      const hostList=patched.bytes('out/renderer/assets/hosts-DjVBdTqi.js').toString()
-      assert.ok(host.includes('import{F as p,P as m,_ as h,d as g,m as _,s as v}from"./hosts-DjVBdTqi.js"'))
+      const hostFile=version==='0.1.72'?'hosts-7RxLx4_w.js':'hosts-DjVBdTqi.js'
+      const hostList=patched.bytes('out/renderer/assets/'+hostFile).toString()
+      assert.ok(host.includes('import{F as p,P as m,_ as h,d as g,m as _,s as v}from"./'+hostFile+'"'))
       assert.ok(hostList.includes('M as _') && hostList.includes('V as d') && hostList.includes('G as m'))
       const picker=runInNewContext(part(hostList,'function G(e,t,n=[]','function $e(')+
         part(hostList,'function et(e,t)','function tt()')+';G')
@@ -454,8 +458,8 @@ try {
     console.log('Usage preview OK: native, smart, gateway, prices, time bins, remote and expiry')
     if(v71) {
       assert.ok(shared.includes('export { yc as magpieNativeRings }'))
-      const scope=runInNewContext(part(labels,'var jS=','function LS(')+
-        part(labels,'function KS(','function qS(')+';({fe:$,re:KS})')
+      const scope=runInNewContext((version==='0.1.72'?part(labels,'var IS=','function HS(')+part(labels,'var US=','function KS('):part(labels,'var jS=','function LS('))+
+        (version==='0.1.72'?part(labels,'function ZS(','function QS('):part(labels,'function KS(','function qS('))+(version==='0.1.72'?';({fe:$,re:ZS})':';({fe:$,re:KS})'))
       plans=runInNewContext(part(shared,'function ac(','var oc=')+
         part(shared,'var hc=6e4','var $=')+part(shared,'function wc(','function Tc(')+
         part(shared,'var Ac=7*Q','export{')+';({magpieNativeRings:yc,n:wc,r:Mc})',scope)
@@ -502,6 +506,8 @@ try {
       J:context.E,N:context.re,ft:context._t,et:context.i,ct:context.pt,ht:context.bt,ae:context.U,
       K:context.m,ve:plans.r,G:plans.n,Xe:context.Je,[v71?'an':'on']:'switch',dr:'plan',ur:'resets',S:'down',
     })
+    if(version==='0.1.72') Object.assign(context,{q:context.E,ne:context.re,pt:context._t,tt:context.i,
+      lt:context.pt,ce:context.U,gt:()=>new Map(),Ee:context.m,Se:plans.r,ge:plans.n,ve:()=>null,Ze:context.Je,_:'icon',T:'down'})
     else if(newer) Object.assign(context,{
       q:context.E,N:context.re,pt:context._t,tt:context.i,lt:context.pt,gt:context.bt,oe:context.U,
       W:context.m,ye:plans.r,pe:plans.n,Ze:context.Je,on:'switch',dr:'plan',ur:'resets',g:'down',
