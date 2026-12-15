@@ -603,6 +603,34 @@ try {
   assert.equal(unique[3].props.card.harnessId,'claude-code')
   assert.equal(timeline.props.resets.length,4)
   assert.equal(timeline.props.resets.filter(item=>item.card.key.startsWith('magpie:')).length,1)
+  if(v75) {
+    // Exercise the injected renderer helpers and the original sidebar model
+    // together without starting Electron or using real accounts.
+    const base='out/renderer/assets/'
+    const ui=patched.bytes(base+'index-BMpUpAl8.js').toString()
+    assert.ok(ui.includes('...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
+    assert.equal(ui.match(/=useMagpiePlans\(Q,Ry\(/g).length,2)
+    const model=patched.bytes(base+'model-DjTibvPU.js').toString()
+    const {plan,select}=runInNewContext(model.slice(model.indexOf('var c=['),model.indexOf('export{'))+
+      ';({plan:p,select:w})',{n:()=>'ok',i:items=>items.map(e=>e.item),a:()=>null,r:()=>({poolWindows:[],exhaustedSecondary:[]})})
+    const {useMagpiePlans,magpieMeter}=runInNewContext(ui.slice(ui.indexOf('function magpieAccountKey('))+
+      ';({useMagpiePlans,magpieMeter})')
+    sampleRows[3].chatAgent='claude-code'
+    const React={useState:()=>[sampleRows,()=>{}],useEffect:()=>{}}
+    const native=originals.map((card,i)=>({...card,agentId:card.harnessId,hostIds:[null],hostId:null,
+      account:{email:card.email},limits:sampleRows[i].limits,balances:[],windows:[{id:'weekly'}]}))
+    const agent={id:'claude-code',limits:[],account:{kind:'gateway'}}
+    const focus={hostId:null,agentId:agent.id}
+    const hosts=[{hostId:null,agents:[agent]}]
+    const compact=useMagpiePlans(React,hosts,native,now,plan,focus,null,'no-native-key')
+    const popup=useMagpiePlans(React,hosts,native,now,plan)
+    assert.equal(popup.cards.length,4)
+    assert.equal(popup.cards[3].key,compact.key)
+    assert.equal(select(compact.cards,compact.key,null,true).card.windows[0].percent,7)
+    assert.equal(useMagpiePlans(React,[{hostId:'other',agents:[]}],native,now,plan).cards.length,3)
+    assert.equal(magpieMeter(agent,[],[],sampleRows,now,null,x=>x,null).holding[0].usedPercent,7)
+    console.log('Desktop: popup 3 + 1, compact ring, local meter, remote isolation OK')
+  }
   console.log('Deduplication OK: 7 -> 4 cards, 4 upcoming resets, original readings retained')
   // Run the built remote host's projection code with a mock Android session.
   // This tests the bundled code, including its on-disk opt-in and expiry.
@@ -815,6 +843,28 @@ try {
   await tick()
   assert.equal(messages.length,2)
   assert.equal(messages[1].event.status.providers,undefined)
+  if(v75) {
+    const claude={id:'claude-code',harnessId:'claude-code',limits:[],account:{kind:'gateway'}}
+    const event={type:'event',event:{type:'agent.status',status:claude}}
+    assert.equal(feed.project(event),event)
+    await saveRows(now)
+    await tick()
+    const projected=messages.at(-1).event.status
+    assert.equal(projected.id,claude.id)
+    assert.equal(projected.limits[0].usedPercent,7)
+    assert.equal(projected.providers,undefined)
+    assert.equal(projected.account,claude.account)
+    assert.doesNotMatch(JSON.stringify(projected),/account3|accountKey|chatAgent/)
+    assert.equal(claude.limits.length,0)
+    const active={...claude,limits:sampleRows[0].limits}
+    const nativeStatus=feed.project({...event,event:{...event.event,status:active}}).event.status
+    assert.equal(nativeStatus.limits,active.limits)
+    assert.equal(feed.project(event).event.status.limits[0].usedPercent,7)
+    await writeFile(prefs,JSON.stringify({android:false}))
+    await tick()
+    assert.equal(messages.at(-1).event.status,claude)
+    console.log('Android meter: one projection, native priority, permission revocation OK')
+  }
   feed.stop()
   console.log('Android projection OK: preference gate, 3 native + 1 Magpie, expiry')
 } finally {await rm(dir,{recursive:true,force:true})}

@@ -307,9 +307,10 @@ test('one interval updates quota and local usage together, including when gatewa
   assert.deepEqual(intervals(),[300000])
 })
 
-async function quotaFixture(t, replies, blockFile=false, intervals) {
+async function quotaFixture(t, replies, blockFile=false, intervals, options={}) {
   const dir=await mkdtemp(join(tmpdir(),'magpie-retry-'))
   if(blockFile) await mkdir(join(dir,'cards.json'))
+  if(options.active) await writeFile(join(dir,'preferences.json'),JSON.stringify({syncSeconds:30,keptOnly:false}))
   const calls=[]
   const upstream=createServer((req,res)=>{
     calls.push(req.url)
@@ -318,7 +319,9 @@ async function quotaFixture(t, replies, blockFile=false, intervals) {
     else res.end(reply ?? JSON.stringify([a]))
   })
   await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
-  const app=await start({dir,intervals,port:0,magpieUrl:'127.0.0.1:'+upstream.address().port},
+  const port=upstream.address().port
+  if(options.delayed) await new Promise(resolve=>upstream.close(resolve))
+  const app=await start({dir,intervals,port:0,magpieUrl:'127.0.0.1:'+port},
     {status:async()=>({state:'installed'})})
   t.after(async()=>{await app.close();upstream.close();await rm(dir,{recursive:true,force:true})})
   await app.ready
@@ -326,8 +329,51 @@ async function quotaFixture(t, replies, blockFile=false, intervals) {
   const html=await (await fetch(url)).text()
   const headers={'X-UI-Token':html.match(/data-ui-token="([a-z0-9]+)"/)[1]}
   const status=async(path='status')=>(await fetch(url+'/'+path,{headers,method:path==='status'?'GET':'POST'})).json()
-  return {app,calls,status,dir}
+  const openGateway=()=>new Promise(resolve=>upstream.listen(port,'127.0.0.1',resolve))
+  return {app,calls,status,dir,openGateway}
 }
+
+async function afterRetry(status) {
+  const deadline=Date.now()+4500
+  let result=await status()
+  while(result.retrying && Date.now()<deadline) {
+    await new Promise(resolve=>setTimeout(resolve,60))
+    result=await status()
+  }
+  return result
+}
+
+test('installed Kettu can precede the live gateway and recover before the 30s tick',async t=>{
+  const {status,calls,openGateway}=await quotaFixture(t,[],false,captureTick(()=>{}),{active:true,delayed:true})
+  const initial=await status()
+  assert.equal(initial.adapter.state,'installed')
+  assert.equal(initial.retrying,true)
+  assert.match(initial.error,/网关/)
+  await openGateway()
+  const recovered=await afterRetry(status)
+  assert.equal(recovered.error,'')
+  assert.equal(recovered.retrying,false)
+  assert.equal(recovered.cacheFallback,false)
+  assert.ok(recovered.revision>initial.revision)
+  assert.equal(recovered.cards.length,1)
+  assert.deepEqual(calls,['/v1/magpie/quotas'])
+})
+
+test('a live request reaching the gateway only retries from cache until the scheduled sync',async t=>{
+  let tick
+  const {status,calls}=await quotaFixture(t,[503,null,null,429],false,captureTick(fn=>{tick=fn}),{active:true})
+  assert.equal((await status()).retrying,true)
+  const cached=await afterRetry(status)
+  assert.equal(cached.cacheFallback,true)
+  assert.equal(cached.error,'')
+  assert.equal(cached.cards.length,1)
+  await tick()
+  assert.equal((await status()).cacheFallback,false)
+  assert.deepEqual(calls,['/v1/magpie/quotas','/v1/magpie/quotas?kept=1','/v1/magpie/quotas'])
+  await tick()
+  assert.equal((await status()).retrying,false)
+  assert.match((await status()).error,/429/)
+})
 
 test('desktop checks continue independently of long cache intervals and stop at shutdown',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'magpie-watch-'))

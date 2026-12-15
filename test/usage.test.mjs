@@ -321,7 +321,11 @@ test('default endpoints are local hints, never URLs or secrets in output',async 
   const hints=await check()
   assert.equal(hints.codex.kind,'magpie')
   assert.equal(hints['claude-code'].kind,'other')
-  assert.doesNotMatch(JSON.stringify(hints),/http|hidden|localhost|4425/)
+  // A file timestamp can contain the port digits by coincidence.
+  for(const hint of Object.values(hints)) {
+    assert.deepEqual(Object.keys(hint).sort(),['kind','modified'])
+    assert.ok(Number.isFinite(hint.modified))
+  }
   await writeFile(cfg,'profile="work"\nopenai_base_url="http://localhost:3425"\n[profiles.work]\nmodel_provider="local"\n[model_providers.local]\nbase_url="http://localhost:8333"')
   assert.equal((await check()).codex.kind,'other')
   await choice({kind:'provider',providerId:'bridge'},{kind:'provider',providerId:'bridge'})

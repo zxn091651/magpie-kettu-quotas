@@ -99,6 +99,37 @@ export function trialAssets(input) {
   return {host,sessions,tray,worker,layout:v75?'0.1.75':v73?'0.1.73':v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
 }
 
+function sessionQuotas(input,edits,remote) {
+  const dir='out/renderer/assets'
+  const matches=Object.keys(input.entry(dir).files).filter(name=>/^index-[\w-]+\.js$/.test(name))
+  if(matches.length!==1) throw Error('无法唯一定位 Kettu 主界面。')
+  const path=dir+'/'+matches[0]
+  const shared=source('./native.mjs').split(/^export /m).slice(2,4)
+  const [choose,meter,rows,plans,hook,mobile,decorate]=source('./session-quota.mjs').split(/^export /m).slice(1)
+  let ui=input.bytes(path).toString()
+  // Keep provider overrides separate from the default account. Limit changes
+  // to the meter props, never the state used for steering or sending.
+  ui=replace(ui,'ce=oe?Zl(se,oe):void 0,','ce=oe?Zl(se,oe):void 0,magpieRows=useMagpieRows(Q,A===null),')
+  ui=replace(ui,'limits:ce??[],holding:Sn,account:oe?.account??null,model:h?v:Ir',
+    '...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn),model:h?v:Ir')
+  ui=replace(ui,'return{...p,key:m,model:_}}',
+    'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:b2({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
+  ui=replace(ui,'{hasAgent:n,key:r,agent:i,model:a}=Vye()',
+    '{hasAgent:n,key:magpieKey,agent:i,model:a,magpieProvider}=Vye()')
+  ui=replace(ui,'s=DA(k6(i?i.hostId:void 0),t)',
+    '{cards:s,key:r}=useMagpiePlans(Q,Ry(),DA(k6(i?i.hostId:void 0),t),t,DA,i,magpieProvider,magpieKey)')
+  ui=replace(ui,'r=DA(k6(),Dl())','r=useMagpiePlans(Q,Ry(),DA(k6(),Dl()),Dl(),DA).cards')
+  edits[path]=[ui,...shared,choose,meter,rows,plans,hook].join('\n')
+  syntax(edits[path],true)
+  remote=replace(remote,'function androidQuotaFeed(',[choose,mobile,decorate,'function androidQuotaFeed('].join('\n'))
+  remote=replace(remote,'const decorate = (agent, extra) => extra?.length\n    ? {...agent,providers:[...(agent.providers || []),...extra]} : agent',
+    'const decorate = magpieDecorate')
+  for(const call of ['const extras = ','previous = '])
+    remote=replace(remote,call+'androidProviders([...agents.values()],rows,Date.now())',
+      call+'magpieMobileQuotas([...agents.values()],rows,Date.now())')
+  return remote
+}
+
 export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
   const v70=version==='0.1.70'
   const v75=version==='0.1.75'
@@ -291,6 +322,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
         return
       }
       `+send)
+    if(v75) remote=sessionQuotas(input,edits,remote)
     syntax(remote,false)
     edits[paths.remote]=remote
   }

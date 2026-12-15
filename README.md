@@ -1,4 +1,4 @@
-# Magpie · Kettu用量额度同步 0.5.13
+# Magpie · Kettu用量额度同步 0.5.14
 
 在 Magpie 中选择数据源，Kettu 桌面端在原有图表中显示额度和用量。
 
@@ -13,6 +13,7 @@
 | 远程用量对照、可调同步间隔、Android 用量同步 | 0.1.68–0.1.75 |
 | Android 补充匹配到的本机和远端项目目录名 | 0.1.69–0.1.75 |
 | Android 顶部今日 Token 与下方今日总量同步 | 0.1.71–0.1.75 |
+| 桌面套餐限额浮窗、桌面与 Android 聊天栏额度 | 0.1.75 |
 
 **新版自动检查兼容性**　检测到高于上表范围的正式版时，保持 Magpie 运行，保存工作并从托盘完全退出 Kettu。插件会自动检查兼容性，无需在插件页另点按钮。检查通过后，Windows 会询问是否仅允许这次兼容接入。若已显示「已接入」，无需重复操作。
 
@@ -42,9 +43,9 @@
 
 ## 额度同步状态
 
-首次读取或定时读取 Magpie 缓存时，如果网关暂时无法连接、超时或数据不完整，插件会在 1 秒和 3 秒后依次重试。正常同步更早到来时优先使用正常同步。期间页面显示「自动重试中」或「正在重试 · 显示上次额度」。连续失败后显示具体原因，后续仍按设置的间隔同步。成功后自动恢复「运行中」。
+「已接入 Kettu」表示桌面接入已完成。右上角单独显示本机 Magpie 网关的额度读取状态。启动时如果网关尚未就绪，插件依次等待 1、3、6、10 秒后自动重试。已有成功读数时，短暂故障只重试两次。正常同步更早到来时优先使用正常同步。持续失败会显示具体原因，后续仍按设置的间隔同步。
 
-鉴权失败、限流、快照写入失败会直接提示。手动刷新和实时查询不会追加快速网关请求。快照短暂被占用时会在本地重试替换文件，失败不会延长旧快照的有效期。
+关闭「只用已读额度」后，若本机拒绝连接，自动重试仍会请求最新额度。若请求可能已经送达，例如超时或网关临时出错，快速重试只读取缓存，成功时提示「已连接 Magpie · 暂用缓存」，下一轮照常请求最新额度。鉴权失败、限流和快照写入失败会直接提示。手动刷新不会追加快速重试。快照短暂被占用时会在本地重试替换文件，失败不会延长旧快照的有效期。
 
 ## 更新智能合并
 
@@ -57,6 +58,14 @@
 **从试验版 13 或之前的 0.5.2 测试包升级时，Windows Kettu 0.1.68 需要重新接入一次。** 这次更新加入了按同步周期刷新图表和后台核对远程用量的功能。
 
 更新后在「用量同步 → Kettu 图表数据源」选择「智能合并」。下方卡片只切换预览，旧版选择的「仅 Magpie」或「仅 Kettu」会保留。
+
+## 侧栏和会话额度
+
+Windows Kettu 0.1.75 从旧版插件升级后需要重新接入。侧栏的「套餐限额」浮窗在包含本机的视图中补充 Magpie 卡片，沿用原生的已用、剩余切换和账号去重规则。聊天栏保留上下文百分比，套餐额度单独显示，遵循 Kettu 的额度指示器显示设置。
+
+默认 Claude Code、Codex 接入本机 Magpie 时，插件在没有有效原生额度的情况下补入对应账号的窗口。需有唯一账号或唯一最近使用的账号，且其独立卡片可见。账号不符、附加配置、仅有多账号汇总或无法确定来源时，聊天栏保留原生显示。桌面还会核对会话选择的服务商，快照仅保存本地比对值。切换模型后由 Kettu 选择适用窗口。
+
+Android 需开启「同步套餐额度」。手机按智能体读取额度，无法区分同一智能体下各会话临时切换的服务商，显示的是默认接入账号的额度。匹配成功的卡片由智能体直接展示，用量页不再重复列出同一张供应商卡片。关闭同步后，在下一次读取时恢复原生显示。
 
 ## 调整用量与额度同步间隔
 
@@ -103,7 +112,7 @@
 
 **Windows integration notice**　This unofficial plugin recognizes verified Windows Kettu hashes. Newer stable releases get an automatic read-only compatibility check. If it passes, a dedicated Windows prompt asks for permission to adapt that build once. It defaults to denial and never saves approval. Unknown same-version repacks, older versions and prereleases are skipped. Both paths require Kettu to be closed and explicit local confirmation before the plugin can back up and modify the matching `resources/app.asar`, including the device session module. Desktop comparisons read local usage and summaries from online paired computers. Both Android sync options are off by default and reset once when upgrading from 0.5.2 or earlier. Users must opt in separately to share quota cards or whole-gateway usage summaries with all paired Kettu App (Android) clients. Usage includes remote and unattributed calls. On Windows Kettu 0.1.69–0.1.75 the same usage option also shares matched local and remote project folder names, including for users who already enabled usage sync. Email addresses are masked but aliases may remain visible. To restore the backup, quit Kettu and choose **还原kettu原生用量页** on the plugin page before uninstalling.
 
-1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.13」。
+1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.14」。
 2. 已显示「已接入」时无需重启。需要接入时，请保存工作并从系统托盘完全退出一次，保持 Magpie 运行。插件每 5 秒检查一次，不会强制关闭 Kettu。
 3. 核对 Windows 弹窗中的版本和安装路径，决定是否允许本次修改。取消后本次运行不会自动再次询问，可在插件页手动接入。在 Magpie 的「Magpie · Kettu用量额度同步」看到 **已接入** 后打开 Kettu，进入「用量 → 套餐限额」，选择「剩余」。
 
@@ -150,7 +159,7 @@
 
 额度开关只发送选中的订阅额度、账号显示名、套餐、时间窗口及汇总。邮箱强制遮挡，别名和来源可能可见。不会同步 API 余额、登录密钥或账号匹配值。Kettu App (Android) 可能缓存最近一次状态，关闭同步后请让手机在线刷新。插件不会清除离线设备上的缓存。
 
-电脑端接入会更新 Kettu 的设备会话模块。开启后，插件通过现有配对连接将卡片附在已启用智能体的供应商列表上。手机可能在该智能体详情中也显示这些条目。定期检查本机快照，额度变化时推送。插件只与本机原生额度去重，多台电脑各自提供的同一账号仍可能重复。不改变主机的智能体配置、新建模型或监听额外端口。0.4.0 已通过模拟会话和 Android 手机实测，其他手机版本的兼容性仍取决于 Kettu 客户端。
+电脑端接入会更新 Kettu 的设备会话模块。开启后，插件通过现有配对连接推送额度变化。在支持聊天栏额度的版本中，匹配到的个人套餐窗口会附在发给手机的智能体状态中。其余卡片附在供应商列表上，手机可能在智能体详情中也显示这些条目。插件只与本机原生额度去重，多台电脑各自提供的同一账号仍可能重复。主机的智能体配置、模型和端口保持不变。新版聊天栏已通过模拟会话验证，实际显示取决于 Android 客户端。
 
 ## 重复账号和自动刷新
 

@@ -48,7 +48,7 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 .phoneOptions{margin:14px 0 10px;display:flex;flex-wrap:wrap;gap:10px}
 .phoneOptions>div{flex:1 1 250px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--base)}
 .phoneOptions small{display:block;margin-top:4px}
-#usageMeta,#usageNote{font-size:13px;margin:6px 0}
+#usageNote{font-size:13px;margin:6px 0}
 #usageTrend{height:102px;display:flex;align-items:flex-end;gap:clamp(1px,.35vw,5px);border-bottom:1px solid var(--line);margin-top:10px;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 50%}
 #usageTrend .bar{display:flex;flex:1;height:100%;flex-direction:column-reverse;align-items:stretch;justify-content:flex-start}
 #usageTrend .bar:hover{background:var(--chip)}
@@ -71,7 +71,7 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 @media(max-width:700px){#usagePanel .modes{grid-template-columns:1fr}#usagePanel .modes strong{font-size:18px}#usagePanel .modes button{padding:8px 12px}}
 </style></head>
 <body><main>
-<header><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.13</p></div>
+<header><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.14</p></div>
 <div class="tools"><span class="running waiting" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
@@ -109,7 +109,6 @@ footer{font-size:13px}.tiny{font-size:12px}#others summary{color:var(--fg);font-
 <button data-view="native"><b>仅 Kettu</b><strong></strong><small></small></button>
 <button data-view="magpie"><b>仅 Magpie</b><strong></strong><small></small></button>
 </div>
-<p id="usageMeta"></p>
 <div id="remoteSummary" hidden></div>
 <div id="timeChart"><div class="row subrow"><b id="usagePeriod"></b><div class="tools"><small class="key" id="keyNative">Kettu</small><small class="key" id="keyGateway">Magpie 补入</small></div></div>
 <div id="usageTrend" role="img"></div><div id="usageAxis"></div></div>

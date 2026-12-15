@@ -179,9 +179,6 @@ function remoteView(compare,view) {
   const gateway=view==='magpie'
   const match=usageBreak==='match'
   const box=el('remoteSummary')
-  el('usageMeta').textContent=smart?
-    '保留 Kettu '+fmt(total.native)+' · 补入 Magpie '+fmt(total.added)+' · 估算去重 '+fmt(total.overlap)+' Token':
-    '模型用量占比 · '+fmt(total[view])+' Token'
   const sorted=models.filter(r=>r[view]).sort((a,b)=>b[view]-a[view])
   for(const r of sorted) {
     const row=node(box,'div','','remoteModel')
@@ -224,7 +221,7 @@ function renderUsage() {
   el('usageRange').hidden=!all
   el('usageBody').hidden=!all
   if(!all) {
-    for(const id of ['usageTrend','usageHead','usageRows','usageAxis','usageNote','usageMeta','usageDevices','remoteSummary','scopeTitle']) el(id).replaceChildren()
+    for(const id of ['usageTrend','usageHead','usageRows','usageAxis','usageNote','usageDevices','remoteSummary','scopeTitle']) el(id).replaceChildren()
     for(const n of el('usageViews').querySelectorAll('strong,small')) n.textContent=''
     return
   }
@@ -273,9 +270,6 @@ function renderUsage() {
   if(showRemote) return remoteView(compare,view)
   const totals=selected(g)
   const partial=!!totals.remoteTokens
-  el('usageMeta').textContent=(partial?'远程补入的 '+fmt(totals.remoteTokens)+' Token 仅有模型总量。以下费用、缓存和趋势覆盖 '+fmt(known(totals))+' Token。 ':'')+
-    '估算费用 '+cost(totals)+'　·　缓存读取 '+pct(totals)+'　·　读 '+fmt(totals.read)+' / 写 '+fmt(totals.write)
-    +(totals.unpriced?'　·　未计价 '+fmt(totals.unpriced)+' Token':'')
   el('usagePeriod').textContent=(usageDays===1?'每小时':'每日')+' Token'+(partial?' · 不含远程补入':'')
   el('keyNative').hidden=view==='magpie'
   el('keyGateway').hidden=view==='native'
@@ -365,14 +359,14 @@ el('cacheReset').onclick=()=>{
   else {cacheEditing=false;cacheControls()}
 }
 function drawSyncStatus(result) {
-  const {prefs,adapter,writtenAt,error,retrying,cards}=result
+  const {prefs,adapter,writtenAt,error,retrying,cards,cacheFallback}=result
   const connected=adapter.state==='installed'
   const status=el('status')
   status.className='running'+(retrying?' waiting':error?' bad':!writtenAt?' waiting':'')
   status.textContent=retrying
     ? (writtenAt?'正在重试 · 显示上次额度':'正在连接 Magpie · 自动重试中')
-    : error || (writtenAt ? '运行中 · '+(connected?'同步 ':'待接入 ')+(cards?.length || 0)+' 项' : '正在读取 Magpie…')
-  status.title=retrying?error:''
+    : error || (cacheFallback ? '已连接 Magpie · 暂用缓存' :
+      writtenAt ? '运行中 · '+(connected?'同步 ':'待接入 ')+(cards?.length || 0)+' 项' : '正在读取 Magpie…')
   el('phoneStatus').textContent=!prefs.android?'已关闭':!connected?'等待电脑端接入':
     !writtenAt?'等待首次同步':error?'等待更新 · 上次同步 '+new Date(writtenAt).toLocaleTimeString():
     '已启用 · 手机端选择这台电脑或「全部」'
@@ -387,7 +381,7 @@ function draw(next) {
     declined:'未授权接入 Kettu '+link.version+' · 已取消或超时，未修改文件',
     waiting:link.newer?'检测到新版 Kettu '+link.version+' · 从托盘退出后自动检查兼容性':'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
     confirming:link.newer?'Kettu '+link.version+' 结构检查通过 · 请在 Windows 中选择是否允许本次接入':'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.13',
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.14',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
     ready:'未接入 · 已识别 Kettu '+link.version,
