@@ -17,6 +17,7 @@ export const chartAssets = {
   '0.1.70':{host:'host-scope-LUm-fvkm.js',worker:'worker-80791cb5.js',sessions:'sessions-Bm6NuBpp.js',tray:'tray-shared-DHnsuI8N.js'},
   '0.1.71':{host:'host-scope-Djt_Sdyg.js',worker:'worker-ff1ec704.js',sessions:'sessions-CKDKPH9W.js',tray:'tray-shared-BUUWVQEt.js'},
   '0.1.72':{host:'host-scope-DC8URUXX.js',worker:'worker-ff1ec704.js',sessions:'sessions-CBSU9xnn.js',tray:'tray-shared-CzxXkjGD.js'},
+  '0.1.73':{host:'host-scope-CKCT09bV.js',worker:'worker-b1ce49d6.js',sessions:'sessions-DA-kpqhG.js',tray:'tray-shared-Byo5q_W_.js'},
 }
 export function trialAssets(input) {
   const renderer='out/renderer/assets/', chunks='out/main/chunks/'
@@ -41,9 +42,18 @@ export function trialAssets(input) {
   const newer=code.includes('function V(){return h(m(p.getState()),B.getState().hostFilter)}')
   const v70=code.includes('function B(){return h(m(p.getState()),z.getState().hostFilter)}')
   const v71=code.includes('function V(){return _(g(h.getState()),B.getState().hostFilter)}')
-  const recent=v70||v71
-  const [store,id]=binding(sessions,recent?'Q':'X'), [shared,fn]=binding(tray,recent?'ar':newer?'or':'rr')
-  const checks=v71?[
+  const v73=code.includes('function bn(){return x(b(y.getState()),W.getState().hostFilter)}')
+  const recent=v70||v71||v73
+  const [store,id]=binding(sessions,recent?'Q':'X'), [shared,fn]=binding(tray,v73?'mr':recent?'ar':newer?'or':'rr')
+  const checks=v73?[
+    'function bn(){return x(b(y.getState()),W.getState().hostFilter)}',
+    'function X(){En?Dn=!0:En=Nn().finally(',
+    'function Fn(e,t,n,r,i,a){return{dayStarts:n,',
+    'async function Nn(){let e=++q,t=J,n=bn(),r=Cn(n),i=n.filter(G);',
+    'function U(e){if(e.length===1)return e[0];let t=e.map(e=>e.first)',
+    'async function Mn(e,t){let n=await Promise.allSettled(e.map(t))',
+    'async function In(e){let t=J,n=Tn,{page:r}=W.getState();',
+  ]:v71?[
     'function V(){return _(g(h.getState()),B.getState().hostFilter)}',
     'function Y(){G?wn=!0:G=kn().finally(', 'function jn(e,t,n,r,i,a){return{dayStarts:n,',
     'function kn(){let e=++W,t=K,n=V(),r=xn(n),i=n.filter(H);',
@@ -65,22 +75,23 @@ export function trialAssets(input) {
     'function Y(){G?vn=!0:G=Cn().finally(', 'function Tn(e,t,n,r,i,a){return{dayStarts:n,',
     'function Cn(){let e=++W,t=K,n=V(),r=hn(n),i=n.filter(H);',
   ]
-  const hostBody=v71?'e.startsWith(rn)?an.exec(e)?.[1]':v70?'e.startsWith(en)?tn.exec(e)?.[1]':'e.startsWith($t)?en.exec(e)?.[1]'
-  const hosts=v71?'g(h.getState())':'m(p.getState())'
-  const storeAnchor=recent && v71 && store.includes(id+'=te()((e,t)=>({byId:{},regeneratingTitles:')
+  const hostBody=v73?'e.startsWith(on)?sn.exec(e)?.[1]':v71?'e.startsWith(rn)?an.exec(e)?.[1]':v70?'e.startsWith(en)?tn.exec(e)?.[1]':'e.startsWith($t)?en.exec(e)?.[1]'
+  const hosts=v73?'b(y.getState())':v71?'g(h.getState())':'m(p.getState())'
+  const storeAnchor=recent && (v71||v73) && store.includes(id+'=te()((e,t)=>({byId:{},regeneratingTitles:')
     ? id+'=te()((e,t)=>({byId:{},regeneratingTitles:'
     : id+'='+(recent?'b':'x')+'()((e,t)=>({byId:{},regeneratingTitles:'
   if(store.split(storeAnchor).length!==2 ||
     !shared.includes('function '+fn+'(e){return '+hostBody+'??null:null}') ||
-    ![...checks,'function '+(v70?'V':'H')+'(e){return e===null||'+hosts+'.find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
+    ![...checks,'function '+(v73?'G':v70?'V':'H')+'(e){return e===null||'+hosts+'.find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
     throw Error('用量刷新或电脑归属接口已变化。')
-  return {host,sessions,tray,worker,layout:v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
+  return {host,sessions,tray,worker,layout:v73?'0.1.73':v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
 }
 
 export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
   const v70=version==='0.1.70'
+  const v73=version==='0.1.73'
   const v71=version==='0.1.71'||version==='0.1.72'
-  const recent=v70||v71
+  const recent=v70||v71||v73
   const newer=recent||version==='0.1.69'
   const modern=newer||version==='0.1.68'
   const hostPath='out/renderer/assets/'+files.host
@@ -133,17 +144,23 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     preload.api+'.magpieUsage = () => '+preload.invoke+'("magpie:usage-chart");\n'+api)
   let host=input.bytes(hostPath).toString()
   host=replace(host,'try{let n=s?.key===r?s.summary.first:null;',
-    'const selectedHosts=n;try{const mg=await magpieContext(selectedHosts,a);if(e!==W)return;let n=s?.key===r?s.summary.first:null;')
+    'const selectedHosts=n;try{const mg=await magpieContext(selectedHosts,a);if(e!=='+(v73?'q':'W')+')return;let n=s?.key===r?s.summary.first:null;')
   // Bundle symbols are pinned per layout. Replace only complete, unique anchors.
-  const query=(v71?'jn':newer?'On':'Tn')+'(e,a.scope,t,n?h:null,a.model,a.project)'
-  const transport=v71?'On(i,async r=>[r,await O':v70?'Tn(i,async r=>[r,await D':newer?'Tn(i,async r=>[r,await v':'Sn(i,async r=>[r,await C'
+  const query=(v73?'Fn':v71?'jn':newer?'On':'Tn')+'(e,a.scope,t,n?h:null,a.model,a.project)'
+  const transport=v73?'Mn(i,async r=>[r,await j':v71?'On(i,async r=>[r,await O':v70?'Tn(i,async r=>[r,await D':newer?'Tn(i,async r=>[r,await v':'Sn(i,async r=>[r,await C'
   host=replace(host,'new Map(await '+transport+'(r,`usage.summary`,'+query+')]))',
     'magpieQuery(mg,i,'+query+')')
-  host='import{'+(recent?'Q':'X')+' as magpieSessionStore}from"./'+files.sessions+'";import{'+(recent?'ar':newer?'or':'rr')+' as magpieHostOf}from"./'+files.tray+'";\n'+host
-  const watch='function '+(v71?'En':newer?'Cn':'bn')+'(e){'
-  const refresh='async function '+(v71?'Mn':newer?'kn':'En')+'(e){'
-  host=replace(host,watch+'if(U=e,!e)return;',watch+'magpieWatch(e);if(U=e,!e)return;')
-  host=replace(host,refresh+'let t=K,',refresh+'if(U)return Y();let t=K,')
+  host='import{'+(recent?'Q':'X')+' as magpieSessionStore}from"./'+files.sessions+'";import{'+(v73?'mr':recent?'ar':newer?'or':'rr')+' as magpieHostOf}from"./'+files.tray+'";\n'+host
+  if(v73) {
+    // The native per-host cache cannot safely merge a gateway-wide projection.
+    // Re-run the complete selected-host query when that cache is invalidated.
+    host=replace(host,'async function In(e){let t=J,n=Tn,{page:r}=W.getState();',
+      'async function In(e){if(K&&G(e)){X();return}let t=J,n=Tn,{page:r}=W.getState();')
+  }
+  const watch='function '+(v73?'An':v71?'En':newer?'Cn':'bn')+'(e){'
+  const refresh='async function '+(v73?'Wn':v71?'Mn':newer?'kn':'En')+'(e){'
+  host=replace(host,watch+(v73?'if(K=e,!e)return;':'if(U=e,!e)return;'),watch+'magpieWatch(e);'+(v73?'if(K=e,!e)return;':'if(U=e,!e)return;'))
+  if(!v73) host=replace(host,refresh+'let t=K,',refresh+'if(U)return Y();let t=K,')
   let hooks=source('./usage-host.mjs')
   if(modern) {
     const [save,preview]=source('./remote.mjs').split(/^export /m).slice(1)
@@ -155,7 +172,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     edits[paths.preload]=replace(edits[paths.preload],api,
       preload.api+'.magpieRevision = () => '+preload.invoke+'("magpie:sync-revision");\n'+
       preload.api+'.magpieRemoteUsage = value => '+preload.invoke+'("magpie:device-usage",value);\n'+api)
-    hooks='function magpieWatch(open){if(open)q=0}\n'+hooks.slice(hooks.indexOf('async function magpieContext('))
+    hooks=(v73?'function magpieWatch(open){}\n':'function magpieWatch(open){if(open)q=0}\n')+hooks.slice(hooks.indexOf('async function magpieContext('))
     hooks=replace(hooks,'magpieContext(hosts,filters)','magpieContext(hosts,filters,background)')
     hooks=replace(hooks,'const selection=z.getState()', 'const selection=background?null:z.getState()')
     hooks=replace(hooks,'snapshot=await window.kettu.magpieUsage()', 'snapshot=background??await window.kettu.magpieUsage()')
@@ -206,6 +223,18 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       hooks=replace(hooks,"await C(host,'usage.summary',query)",v71?"await O(host,'usage.summary',query)":"await v(host,'usage.summary',query)")
       hooks=replace(hooks,'replies.set(host,R([','replies.set(host,z([')
     }
+    if(v73) {
+      hooks=replace(hooks,'B.getState().hostFilter','W.getState().hostFilter')
+      hooks=replace(hooks,'B.getState().loading','W.getState().loading')
+      hooks=replace(hooks,'h(m(p.getState()),null)','x(b(y.getState()),null)')
+      hooks=replace(hooks,'Tn(hosts,async h=>[h,await v(', 'Mn(hosts,async h=>[h,await j(')
+      hooks=replace(hooks,"await v(host,'usage.summary',query)","await j(host,'usage.summary',query)")
+      hooks=replace(hooks,'replies.set(host,z([','replies.set(host,U([')
+      hooks=replace(hooks,'host!==null && H(host)','host!==null && G(host)')
+      hooks=replace(hooks,'magpieDirty && U && !G &&','magpieDirty && K && !En &&')
+      hooks=replace(hooks,'&& V().length','&& bn().length')
+      hooks=replace(hooks,'      Y()','      X()')
+    }
     // Keep Android usage separate from the existing quota permission. Both
     // the saved preference and a fresh chart must grant access.
     const mobileReader=replace(replace(replace(reader,'return s\n',
@@ -243,7 +272,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   edits[hostPath]=host+'\nconst magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+summary+'\n'+hooks
   // Magpie is a usage series, not a registered agent. Never resolve its name
   // through the agent registry or ask AgentMark for an unavailable SVG.
-  const store='let t='+(version==='0.1.72'?'nt':recent?'tt':newer?'nt':'rt')+'.getState();'
+  const store='let t='+((version==='0.1.72'||v73)?'nt':recent?'tt':newer?'nt':'rt')+'.getState();'
   const logo=newer?'(0,$.jsx)(Ht,{agent:e,size:16})':'(0,Q.jsx)(Ut,{agent:e,size:16})'
   let page=replace(edits[paths.usage],'function Cn(e){'+store,
     'function Cn(e){if(e==="Magpie")return "Magpie";'+store)
