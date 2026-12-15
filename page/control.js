@@ -3,6 +3,43 @@ const el = id => document.getElementById(id)
 const fields = ['mask','balances','includeNew','keptOnly','android','androidUsage']
 let data, modelView = false, busy = false, reload = false
 const collapsed = new Set()
+// Motion: the page enters once on first load; later 1 s redraws must not replay it.
+const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+let booted = false
+document.body?.classList.add('booting')
+// Segmented controls: one thumb slides under whichever segment is pressed.
+function syncThumbs() {
+  for (const tabs of document.querySelectorAll('.tabs')) {
+    const on = tabs.querySelector('button[aria-pressed="true"]')
+    if (!on) { tabs.removeAttribute('data-thumb'); continue }
+    tabs.style.setProperty('--x', on.offsetLeft + 'px')
+    tabs.style.setProperty('--w', on.offsetWidth + 'px')
+    tabs.setAttribute('data-thumb', '')
+  }
+}
+if (typeof MutationObserver === 'function' && typeof window !== 'undefined' && document.body) {
+  new MutationObserver(syncThumbs).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] })
+  window.addEventListener('resize', syncThumbs)
+}
+// Numbers glide from what is on screen to the new value, so a new target interrupts cleanly.
+function tween(node, target, format) {
+  if (node.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(node.frame)
+  node.frame = 0
+  const from = node.shown
+  node.shown = target
+  if (from === undefined || from === target || reduceMotion || typeof requestAnimationFrame !== 'function') {
+    node.textContent = format(target)
+    return
+  }
+  const start = performance.now()
+  const step = now => {
+    const t = Math.min(1, (now - start) / 600), eased = 1 - Math.pow(1 - t, 3)
+    node.shown = from + (target - from) * eased
+    node.textContent = format(Math.round(node.shown))
+    node.frame = t < 1 ? requestAnimationFrame(step) : 0
+  }
+  node.frame = requestAnimationFrame(step)
+}
 function node(parent, tag, text, style) {
   const child = document.createElement(tag)
   if (style) child.className = style
@@ -23,11 +60,28 @@ function duration(time) {
   const minutes=Math.max(1,Math.round(Math.abs(time-Date.now())/60000))
   return minutes<60 ? minutes+' 分钟' : minutes<1440 ? +(minutes/60).toFixed(1)+' 小时' : +(minutes/1440).toFixed(1)+' 天'
 }
-function chips(parent, windows) {
+// The remaining share fills the capsule. Capsules are rebuilt on every redraw, so the
+// last share is remembered per window: a changed value starts from its old width and
+// glides to the new one instead of jumping.
+const lastShare = new Map()
+function meter(pill, key, left) {
+  if (typeof left !== 'number' || !pill.style) return
+  const now = Math.min(100, Math.max(0, left)), before = lastShare.get(key)
+  lastShare.set(key, now)
+  if (before === undefined || before === now || reduceMotion || typeof requestAnimationFrame !== 'function') {
+    pill.style.setProperty('--p', now + '%')
+    return
+  }
+  pill.style.setProperty('--p', before + '%')
+  void pill.offsetWidth // commit the old width before the transition target is set
+  requestAnimationFrame(() => pill.style.setProperty('--p', now + '%'))
+}
+function chips(parent, windows, key = '') {
   const list=node(parent,'div','','chips')
   if(!windows.length) node(list,'small','暂无有效读数')
   for (const w of windows) {
     const pill=node(list,'div','','pill')
+    meter(pill, key + '|' + w.name + '|' + (w.pool || ''), w.left)
     node(pill,'span',w.name+'  ')
     node(pill,'strong',w.text || '剩 '+Number(w.left.toFixed(1))+'%',w.left===0?'bad':'')
     if(w.held) node(pill,'span',' · 受长周期限制')
@@ -62,7 +116,7 @@ function account(parent,a,readonly=false) {
   const label=readonly ? node(row,'div',a.label,'who') : check(row,[a],a.label)
   const text=readonly ? label : label.lastChild
   node(text,'small',[a.active?'正在使用':'',a.cached?'缓存':'',a.readAt?duration(a.readAt)+'前':''].filter(Boolean).join(' · '))
-  chips(row,a.windows)
+  chips(row,a.windows,'a'+a.id)
   const connected=data.adapter.state==='installed'
   node(row,'span',a.failed?'读取失败':a.visible?(connected?'已选同步':'待接入'):a.checked?'未输出':'未选',a.visible?'badge':'tag')
 }
@@ -79,7 +133,7 @@ function vendorList(groups) {
     for (const g of plans) {
       const line=node(box,'div','','account plan')
       check(line,g.rows,g.plan+' × '+g.rows.length)
-      chips(line,g.totals)
+      chips(line,g.totals,'g'+g.id)
       const btn=node(line,'button',collapsed.has(g.id)?'展开':'收起','collapse')
       btn.onclick=()=>{if(collapsed.has(g.id))collapsed.delete(g.id);else collapsed.add(g.id);renderRows()}
       if(!collapsed.has(g.id)) for(const a of g.rows) account(box,a)
@@ -119,7 +173,7 @@ function renderRows() {
     const box=node(list,'div','','vendor')
     const head=node(box,'div','','grouphead')
     node(head,'b',g.provider+' · '+g.rows.length+' 个账号')
-    if(g.totals.length) chips(head,g.totals)
+    if(g.totals.length) chips(head,g.totals,'o'+g.id)
     for(const a of g.rows) account(box,a,true)
   }
 }
@@ -249,7 +303,13 @@ function renderUsage() {
     const m=selected(g,id)
     b.disabled=!available && id!=='magpie'
     b.setAttribute('aria-pressed',view===id)
-    b.querySelector('strong').textContent=b.disabled?'—':fmt(compare && !(historical && id==='magpie')?compare.total[id]:m.tokens)+' Token'
+    const strong=b.querySelector('strong')
+    if(b.disabled) {
+      if(strong.frame && typeof cancelAnimationFrame==='function') cancelAnimationFrame(strong.frame)
+      strong.frame=0
+      strong.shown=undefined
+      strong.textContent='—'
+    } else tween(strong,compare && !(historical && id==='magpie')?compare.total[id]:m.tokens,n=>fmt(n)+' Token')
     if(stats.remote) {
       b.querySelector('small').textContent=b.disabled?'等待同一时段的远程数据':
         id==='smart'?'补入 '+fmt(compare.total.added)+' Token · 去重 '+fmt(compare.total.overlap):
@@ -431,13 +491,28 @@ function draw(next) {
   renderUsage()
   for(const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',b.dataset.mode===prefs.mode)
   el('foot').textContent=(data.writtenAt?'上次读取 '+new Date(data.writtenAt).toLocaleTimeString()+' · ':'')+'每 '+prefs.syncSeconds+' 秒同步用量与额度。保留 Kettu 原有账号，汇总卡单独计数。'
+  if(!booted) {
+    booted=true
+    syncThumbs()
+    if(typeof setTimeout==='function') setTimeout(()=>document.body?.classList.remove('booting'),1800)
+  }
   reload=false
   el('refresh').textContent='刷新'
   renderRows()
 }
+// Toasts leave with a short fade before they hide; a new message cancels the pending hide.
+let hideTimer=0
 function notify(text) {
-  el('message').textContent=text
-  el('message').hidden=!text
+  const m=el('message')
+  if(typeof clearTimeout==='function') clearTimeout(hideTimer)
+  if(text || !m.classList || m.hidden) {
+    m.textContent=text
+    m.hidden=!text
+    m.classList?.remove('leaving')
+    return
+  }
+  m.classList.add('leaving')
+  hideTimer=setTimeout(()=>{m.hidden=true;m.textContent='';m.classList.remove('leaving')},reduceMotion?0:240)
 }
 function renewPage() {
   const url=new URL(location.href), now=Date.now()
