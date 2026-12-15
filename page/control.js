@@ -317,7 +317,8 @@ function renderUsage() {
         fmt(m.requests)+' 次 API 调用':'按 Kettu 会话归属'
       continue
     }
-    b.querySelector('small').textContent=b.disabled?'缺少 Kettu 记录':remote && id!=='magpie'?
+    b.querySelector('small').textContent=b.disabled?'缺少 Kettu 记录':id==='smart' && g.ongoing?.tokens?
+      '已含进行中 '+fmt(g.ongoing.tokens)+' Token':remote && id!=='magpie'?
       (id==='smart'?'远程补入 '+fmt(remote.extra)+' · 去重 '+fmt(remote.overlap):'本机 '+fmt(known(m))+' · 远程 '+fmt(remote.native)):
       id==='smart'?
       'Magpie 优先 · 保留 '+fmt(g.direct.requests)+' 条 Kettu 记录':
@@ -330,7 +331,7 @@ function renderUsage() {
   if(showRemote) return remoteView(compare,view)
   const totals=selected(g)
   const partial=!!totals.remoteTokens
-  el('usagePeriod').textContent=(usageDays===1?'每小时':'每日')+' Token'+(partial?' · 不含远程补入':'')
+  el('usagePeriod').textContent=(Math.abs(usageDays)===1?'每小时':'每日')+' Token'+(partial?' · 不含远程补入':'')
   el('keyNative').hidden=view==='magpie'
   el('keyGateway').hidden=view==='native'
   el('keyGateway').textContent='Magpie'
@@ -360,8 +361,9 @@ function renderUsage() {
   for(const name of labels) node(tr,'th',name)
   const row=values=>{const tr=node(body,'tr');for(const v of values)node(tr,'td',v);return tr}
   if(match) {
-    for(const [key,label] of [['matched','完全匹配'],['linked','按会话采用 Magpie'],['extra','其他网关用量'],['pending',stats.db?'估算重叠（不计入）':'无法核对']]) {
+    for(const [key,label] of [['matched','完全匹配'],['linked','按会话采用 Magpie'],['ongoing','进行中（已计入）'],['extra','其他网关用量'],['pending',stats.db?'估算重叠（不计入）':'无法核对']]) {
       const m=g[key]
+      if(key==='ongoing' && !m?.tokens) continue
       row([label,fmt(m.requests),fmt(m.tokens),pct(m),cost(m)])
     }
     if(remote && stats.db) {

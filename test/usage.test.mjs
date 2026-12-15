@@ -65,8 +65,14 @@ test('paired devices keep local, remote, removed and unassigned traffic separate
   assert.equal(d.periods[7].comparison,undefined)
   assert.equal(stats.devices[2].periods[1].comparison,undefined)
   const ranges=[1,7,30,90].map(days=>({...remote,from:new Date(remote.to).setDate(new Date(remote.to).getDate()-days)}))
+  ranges.push({...remote,from:new Date(remote.from).setDate(new Date(remote.from).getDate()-1),to:remote.from,
+    devices:[{peer:remote.devices[0].peer,rows:[['prior',51,0,51]]}]})
   const dated=usageOverview(await read(now+1000,{writtenAt:now,ranges}))
   for(const n of [1,7,30,90]) assert.equal(dated.devices[1].periods[n].comparison.total.native,30)
+  assert.equal(dated.devices[1].periods[-1].comparison.total.smart,51)
+  assert.equal(dated.periods[-1].overall.native.tokens,51)
+  assert.equal(dated.devices[0].periods[-1].overall.smart.tokens,0)
+  assert.equal((await read(now+1000,{writtenAt:now,ranges})).devices[0].comparison.period,90)
   const late=usageOverview(await read(now+110000,remote))
   assert.equal(late.devices[1].key,d.key)
   assert.equal(late.devices[1].periods[1].comparison,undefined)
@@ -84,7 +90,8 @@ test('all computers add remote native surplus once and agree with Android combin
     {...count('astra',253286),state:'extra',local:false,peer:'remote'},
     {...count('haiku',36447),state:'extra',local:false,peer:'remote'}]}
   const all=usageOverview(data)
-  for(const period of Object.values(all.periods)) {
+  assert.equal(all.periods[-1].overall.smart.tokens,0)
+  for(const period of remote.comparisons.map(c=>all.periods[c.period])) {
     const {overall:g,models,remoteInfo}=period
     assert.equal(g.magpie.tokens,233374543)
     assert.equal(g.native.tokens,214580629)
@@ -177,6 +184,67 @@ const turn=(session_id,model,input,at=start+5000)=>({
   session_id,at,model,input,output:0,cache_read:0,cache_write:0,cache_write_1h:0
 })
 const tokens=b=>b.input+b.output+b.cacheRead+b.cacheWrite
+test('midnight matches only the unused tail of the same session and keeps request dates',async t=>{
+  const midnight=new Date(now).setHours(0,0,0,0)
+  const path=await file(t,[-2,-1,1].map((n,i)=>line({response_id:'r'+i,t:new Date(midnight+n*1000).toISOString()})).join(''))
+  const {rows}=await logReader(path)()
+  const record=(n,at)=>({...turn('private-id','demo',3*n,at),output:5*n,cache_read:7*n,cache_write:4*n,cache_write_1h:n})
+  const prior=record(1,midnight-1500),after=record(2,midnight+2000)
+  const snap=reconcile(rows,[prior,after],midnight+3000)
+  const {periods:p}=usageOverview(snap)
+  assert.deepEqual(snap.records.map(r=>r.route),['exact','exact'])
+  assert.deepEqual(['native','magpie','smart'].map(k=>p[1].overall[k].tokens),[38,19,19])
+  assert.equal(p[7].overall.smart.tokens,57)
+  assert.deepEqual(['native','magpie','smart'].map(k=>p[-1].overall[k].tokens),[19,38,38])
+  assert.equal(p[-1].points.length,24)
+  assert.equal(p[-1].points[23].gateway,38)
+  assert.equal(p[-1].models[0].smart.tokens,38)
+  assert.equal(p[7].overall.matched.requests,3)
+  assert.equal(snap.covered.length,2)
+  const single=(calls,r=record(1,after.at))=>reconcile(calls,[r],midnight+3000)
+  const early=rows.slice(0,1)
+  assert.equal(usageOverview(single(early)).periods[1].overall.smart.tokens,0)
+  assert.equal(single(rows).buckets.find(b=>b.q<midnight/900000).state,'extra')
+  for(const change of [{session:'other'},{model:'other'},{at:midnight-48*3600000},{cacheWrite1h:0}])
+    assert.equal(single([{...early[0],...change}]).covered.length,0)
+  assert.equal(reconcile(rows,[prior,record(3,after.at)],midnight+3000).records[1].route,'session')
+})
+
+test('active local calls are counted once and settle without leaking live session data',async t=>{
+  const folder=await mkdtemp(join(tmpdir(),'magpie-active-'))
+  t.after(()=>rm(folder,{force:true,recursive:true}))
+  const log=join(folder,'usage.jsonl'),db=join(folder,'usage.db')
+  const Driver=globalThis.Bun?(await import('bun:sqlite')).Database:(await import('node:sqlite')).DatabaseSync
+  const d=new Driver(db)
+  d.exec('CREATE TABLE usage (source,session_id,model,at,input,output,reasoning,cache_read,cache_write,cache_write_1h,cost,agent_id,project,turn)')
+  d.close()
+  await writeFile(log,line({agent:'codex',client_ip:'127.0.0.1'})+line({agent:'codex',response_id:'aux',kind:'review'}))
+  const read=usageReader(log,db)
+  const active=async()=>usageOverview(await read(now)).periods[1].overall.ongoing.tokens
+  assert.equal(await active(),0)
+  await writeFile(join(folder,'sessions.json'),JSON.stringify({sessions:[{id:'local-secret',agentId:'codex',acpSessionId:'private-id'}]}))
+  const mark=(patch={},closed=false)=>writeFile(join(folder,'running-sessions.json'),JSON.stringify({
+    gracefulShutdown:closed,sessions:[{sessionId:'local-secret',startedAt:start-10,...patch}]}))
+  for(const patch of [{waitingForUser:true},{startedAt:now+1},{startedAt:start-3*86400000},{sessionId:'other'}]){
+    await mark(patch)
+    assert.equal(await active(),0)
+  }
+  await mark({},true)
+  assert.equal(await active(),0)
+  await mark()
+  const snap=await read(now)
+  assert.doesNotMatch(JSON.stringify(snap),/local-secret|private-id/)
+  assert.equal(await active(),19)
+  assert.equal(usageOverview(snap).periods[1].overall.smart.tokens,38)
+  for(const mode of ['smart','magpie'])assert(chartBuckets(snap,mode).every(b=>b.state==='extra'))
+  const w=new Driver(db)
+  w.exec("INSERT INTO usage VALUES('kettu','private-id','demo',"+(start+5000)+",3,5,NULL,7,4,1,NULL,'codex',NULL,1)")
+  w.close()
+  const g=usageOverview(await read(now)).periods[1].overall
+  assert.equal(g.ongoing.tokens,0)
+  assert.equal(g.matched.tokens,19)
+  assert.equal(g.smart.tokens,38)
+})
 test('same model and quarter retain separate projects without exposing paths in snapshots',async t=>{
   const sessions=['first-session','second-session']
   const projects=['D:/private/a','D:/private/b']

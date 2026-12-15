@@ -461,8 +461,9 @@ try {
     }
     console.log('Paired IP fallback OK: two distinct background sessions, 39730 gateway tokens, native surplus retained')
     if(next) {
-      // Leave the UI closed and filtered to the local machine. The scheduled
-      // remote check must still populate all four periods without changing it.
+      // Leave the UI closed and filtered to the local machine.
+      // The scheduled check must populate every period without changing the UI.
+      const count=v76?5:4
       let stamp='1',reads=0,draws=0
       const nativeMerge=context.U
       Object.assign(context,{p:{getState:()=>[null,remote]},h:x=>x,m:x=>x,U:false,G:null,
@@ -470,6 +471,11 @@ try {
           assert.equal(h,remote)
           assert.equal(op,'usage.summary')
           reads++
+          if(query.to<=now) {
+            assert.equal(query.to,new Date(now).setHours(0,0,0,0))
+            assert.equal(query.from,new Date(now).setHours(-24,0,0,0))
+            assert.deepEqual([...query.dayStarts],[query.from,query.to])
+          }
           return {...remoteReply,days:[{...original,day:query.dayStarts.length-2}]}
         }})
       if(v71) Object.assign(context,{h:context.p,g:x=>x,_:x=>x})
@@ -480,28 +486,28 @@ try {
       await tick()
       for(let i=0;i<100 && !context.getPreview()?.ranges;i++) await new Promise(resolve=>setTimeout(resolve,10))
       const batch=context.getPreview()
-      assert.equal(reads,4)
+      assert.equal(reads,count)
       assert.equal(draws,0)
       assert.equal(state.hostFilter,'this-computer')
-      assert.equal(batch.ranges.length,4)
+      assert.equal(batch.ranges.length,count)
       await context.commitPreview({},batch)
       const ranges=JSON.parse(await readFile(join(folder,'remote-usage.json'),'utf8')).ranges
-      assert.deepEqual(ranges.map(r=>Math.round((r.to-r.from)/86400000)),[1,7,30,90])
-      for(const range of ranges) assert.equal(range.devices[0].rows.reduce((n,r)=>n+r[3],0),39730)
+      assert.deepEqual(ranges.map(r=>Math.round((r.to-r.from)/86400000)),v76?[1,7,30,90,1]:[1,7,30,90])
+      for(const range of ranges) assert.equal(range.devices[0].rows.reduce((n,r)=>n+r[3],0),range.to<=now?21582:39730)
       if(v73) context.K=true
       else context.U=true
       await tick()
       assert.equal(draws,1)
       stamp='2'
       await tick()
-      assert.equal(reads,4)
+      assert.equal(reads,count)
       assert.equal(draws,1)
       await writeFile(usagePath,JSON.stringify({...usage,writtenAt:now+1,mode:'magpie',version:1}))
       stamp='3'
       await tick()
       assert.equal(draws,2)
       context.transport=async h=>h===null?native:remoteReply
-      console.log('Desktop cycle OK: local redraw, automatic remote 1/7/30/90 days, no feedback loop')
+      console.log('Desktop cycle OK: local redraw,',count,'remote ranges, no feedback loop')
     }
     hosts=[null]
     await writeFile(usagePath,JSON.stringify({...usage,writtenAt:now-120000}))

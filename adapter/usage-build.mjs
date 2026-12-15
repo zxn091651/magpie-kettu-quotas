@@ -222,7 +222,14 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   if(!v73) host=replace(host,refresh+'let t=K,',refresh+'if(U)return Y();let t=K,')
   let hooks=source('./usage-host.mjs')
   if(modern) {
-    const [save,preview]=source('./remote.mjs').split(/^export /m).slice(1)
+    let [save,preview]=source('./remote.mjs').split(/^export /m).slice(1)
+    if(v76) {
+      save=replace(save,'all.length>4','all.length>5')
+      save=replace(save,'const now=Date.now()',`const now=Date.now()
+      const today=new Date(writtenAt).setHours(0,0,0,0)
+      const yesterday=to===today && from===new Date(today).setDate(new Date(today).getDate()-1)`)
+      save=replace(save,'to<=now','(to<=now && !yesterday)')
+    }
     const [revision,...cycle]=source('./cycle.mjs').split(/^export /m).slice(1)
     const channel=main.handle+'("magpie:usage-chart"'
     edits[paths.main]=replace(edits[paths.main],channel,
@@ -244,6 +251,11 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       'if(!removed) { buckets.push(b); continue }\n    snapshot.onOverlap?.(b,rest)')
     hooks=replace(hooks,'const host=snapshot.target','try { magpieRemotePreview(snapshot,query,replies) } catch {}\n  const host=snapshot.target')
     let polling=cycle.join('\n')
+    // Keep previously verified renderer bundles byte-identical.
+    if(v76) polling=replace(polling,'const ranges=await Promise.all(queries.map',`const today=new Date(snapshot.writtenAt).setHours(0,0,0,0)
+  const yesterday=new Date(today).setDate(new Date(today).getDate()-1)
+  queries.push({scope:'computer',from:yesterday,to:today,dayStarts:[yesterday,today]})
+  const ranges=await Promise.all(queries.map`)
     let labelHandler='',labelLookup=''
     if(newer) {
       const [safe,project,relay,cache]=source('./phone-projects.mjs').split(/^export /m).slice(1)
