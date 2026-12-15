@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { androidProviders, androidQuotaFeed } from '../adapter/android.mjs'
+import { androidWithTotals } from '../adapter/android-total.mjs'
 import { snapshot, preferences } from '../lib/cards.mjs'
 
 const now=Date.now()
@@ -11,6 +12,55 @@ const cards=snapshot(data,{mask:false},now).cards
 const agent={id:'codex',name:'Codex',account:{email:data[1].user,label:'ChatGPT Pro'},
   limits:cards[1].limits,providers:[{id:'real',name:'Original'}]}
 const original={type:'response',id:1,result:[agent]}
+
+function usageFixture() {
+  const session={device:{kind:'android'}}
+  const from=1700000000000,to=from+23*3600000
+  const range={from,to}
+  const query={...range,scope:'computer',dayStarts:[from-86400000,from,to],clock:{}}
+  const data={type:'response',id:1,result:{total:42}}
+  const state={time:from+1000,snapshot:{mode:'smart',androidAll:true}}
+  const project=async (s,d,q)=>q.scope==='computer'?{...d,result:{days:[
+    {day:0,agentId:'x',input:99999},
+    {day:1,agentId:'a',input:1,output:2,reasoning:3,cacheRead:4,cacheWrite:5,requests:2,turns:1,cost:1.25,cacheSaved:2},
+    {day:1,agentId:'b',input:8,requests:1,cost:null,unpricedTokens:8},
+    {day:1,agentId:'a',input:1,requests:1,cost:0.5},
+  ]}}:d
+  const handle=androidWithTotals(project,async()=>state.snapshot,()=>state.time)
+  return {session,range,query,state,data,load:(q=query)=>handle(session,data,q),
+    total:(s=session,r=range)=>handle(s,data,r,'usage.total')}
+}
+
+test('Android total uses one matching calendar day and keeps every token component',async()=>{
+  const {session,load,total,data}=usageFixture()
+  await load()
+  assert.equal(await total({device:{kind:'android'}}),data)
+  assert.equal(await total({device:{kind:'desktop'}}),data)
+  const {result}=await total(session)
+  assert.deepEqual({...result,byAgent:{...result.byAgent}},
+    {total:24,byAgent:{a:16,b:8},requests:4,turns:1,cost:1.75,unpricedTokens:8,cacheSaved:2})
+  assert.equal(await total(),data)
+})
+
+test('Android total falls back on date, scope, expiry, mode or permission changes',async()=>{
+  const {session,range,query,state,data,load,total}=usageFixture()
+  await load()
+  assert.equal(await total(session,{...range,from:range.from-1}),data)
+  await load()
+  state.time+=31000
+  assert.equal(await total(),data)
+  await load()
+  await load({...query,scope:'kettu'})
+  assert.equal(await total(),data)
+  await load()
+  await load({...query,clock:null,scope:'kettu',dayStarts:[range.from,range.from+3600000]})
+  assert.equal(await total(),data)
+  for(const next of [{mode:'magpie',androidAll:true},{mode:'smart',androidAll:false},null]) {
+    await load()
+    state.snapshot=next
+    assert.equal(await total(),data)
+  }
+})
 
 test('quota sharing requires a separate opt-in and only applies to Android sessions',()=>{
   assert.equal(preferences({}).android,false)

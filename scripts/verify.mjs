@@ -598,7 +598,10 @@ try {
   new Script(remote)
   const mobile=remote.slice(remote.indexOf('async function readMagpieSnapshot('),remote.indexOf(sessionMarker))
   if(next) {
-    assert.ok(remote.includes('method==="usage.summary" ? {magpieQuery:reqParams}'))
+    const totals=v71||v73
+    assert.ok(remote.includes(totals?'(method==="usage.summary" || method==="usage.total") ? {magpieQuery:reqParams}':
+      'method==="usage.summary" ? {magpieQuery:reqParams}'))
+    if(totals) assert.ok(remote.includes('magpieAndroidReply(this,data,magpieQuery,this.pendingRequests.get(data.id).method)'))
     const phoneContext={require:id=>id==='node:os'?{homedir:()=>dir}:process.getBuiltinModule(id),TextEncoder,setTimeout,clearTimeout}
     const phone=runInNewContext(mobile+'\n({project:magpieAndroidReply,receive:message=>magpieNames.receive(message)})',phoneContext)
     const project=phone.project
@@ -705,6 +708,63 @@ try {
     await share({androidUsage:true,chartMode:'magpie'})
     await store({...chart,mode:'magpie',version:1})
     assert.equal((await project(android,message,query)).result.models[0].input,55)
+    if(totals) {
+      // Replay the Android screen's calendar -> hourly -> headline request order.
+      const range={from:start,to:end}
+      const headline={type:'response',id:45,result:{total:35700000,byAgent:{codex:35700000},requests:350}}
+      // Exercise the actual DeviceSession response branch and its method lookup.
+      const begin=remote.indexOf('const magpieQuery=data?.type==="response"')
+      const stop=remote.indexOf('this.toDevice(this.magpieFeed?.project(data) ?? data)',begin)
+      assert.ok(begin>0 && stop>begin)
+      assert.match(remote.slice(remote.indexOf('this.pendingRequests.set(id, {'),remote.indexOf('this.pendingRequests.set(id, {')+600),
+        /method:\s*typeof method === "string" \? method : "unknown"/)
+      const deliver=runInNewContext('(function(data){'+remote.slice(begin,stop)+'})',{magpieAndroidReply:project})
+      const device={...android,state:'open',pendingRequests:new Map()}
+      const dispatch=(data,magpieQuery,method='usage.summary')=>new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(new Error('Missing Android reply for '+method)),3000)
+        device.pendingRequests.set(data.id,{method,magpieQuery})
+        device.toDevice=reply=>{
+          clearTimeout(timer)
+          device.pendingRequests.delete(reply.id)
+          resolve(reply)
+        }
+        deliver.call(device,data)
+      })
+      const getTotal=()=>dispatch(headline,range,'usage.total')
+      const calendar={...query,dayStarts:[start-86400000,start,end]}
+      const hourly={...query,clock:null,dayStarts:Array.from({length:(end-start)/3600000+1},(_,i)=>start+i*3600000)}
+      const gateway={...row,input:1000000,output:100000,cacheRead:500000,requests:1}
+      const yesterday={...row,q:row.q-96,input:9876543}
+      const today={...native,days:[{...combined.result.days[0],day:1,agentId:'codex',input:100000,
+        cacheRead:35600000,output:0,requests:350,turns:4}]}
+      const daily={...message,result:today}
+      await store({...chart,buckets:[gateway,yesterday]})
+      await share({androidUsage:true})
+      assert.equal(await getTotal(),headline)
+      const body=await dispatch(daily,calendar)
+      assert.equal(body.result.days.filter(r=>r.day===1).reduce((n,r)=>n+r.input+r.output+r.cacheRead,0),37300000)
+      await store({...chart,buckets:[{...row,input:5555}]})
+      await dispatch(message,hourly)
+      const aligned=await getTotal()
+      assert.equal(aligned.id,45)
+      assert.equal(aligned.result.total,37300000)
+      assert.equal(Object.values(aligned.result.byAgent).reduce((n,t)=>n+t,0),37300000)
+      assert.equal(aligned.result.turns,4)
+      assert.equal(aligned.result.requests,351)
+      assert.equal(await getTotal(),headline)
+      await dispatch(daily,calendar)
+      await share({androidUsage:false})
+      assert.equal(await getTotal(),headline)
+      await share({androidUsage:true,androidAll:true})
+      await store(all)
+      await dispatch(message,long)
+      assert.equal((await getTotal()).result.total,157+1101)
+      await share({androidUsage:true,chartMode:'magpie'})
+      await store({...chart,mode:'magpie',version:1,buckets:[gateway,yesterday]})
+      await dispatch(daily,calendar)
+      assert.equal((await getTotal()).result.total,1600000)
+      console.log('Android headline OK: 35.7M + 1.6M = 37.3M, hourly refresh, grant revocation, remote and gateway only')
+    }
     console.log('Android usage OK: separate consent, native fallback, local and full 90-day totals, remote deductions, expiry')
   }
   assert.ok(remote.includes('this.magpieFeed = androidQuotaFeed(this);'))

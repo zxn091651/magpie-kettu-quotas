@@ -251,16 +251,27 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       remote=replace(remote,connect,
         'if(message?.type==="magpie:phone-projects") return magpieNames.receive(message);\n'+connect)
     }
+    // Keep earlier verified adapter hashes intact. DeviceSession on these
+    // builds retains the request method until the response is delivered.
+    const totals=v71||v73
+    let handler='androidUsageReply'
+    if(totals) {
+      code=replace(code,'androidUsageReply(session,data,query)','androidUsageReply(session,data,query,readSnapshot)')
+      code=replace(code,'await readMagpieUsage()', 'await readSnapshot()')
+      code+='\n'+source('./android-total.mjs').replace('export ','')
+      handler='androidWithTotals(androidUsageReply,readMagpieUsage)'
+    }
     const marker='var DeviceSession = class'
     remote=replace(remote,marker,labelHandler+'const magpieAndroidReply=(()=>{\nconst crypto=require("node:crypto").webcrypto;\n'+
       'const magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+
-      mobileReader+'\n'+summary+'\n'+remainder+'\n'+code+'\nreturn androidUsageReply\n})();\n'+marker)
+      mobileReader+'\n'+summary+'\n'+remainder+'\n'+code+'\nreturn '+handler+'\n})();\n'+marker)
     const request='this.pendingRequests.set(id, {'
-    remote=replace(remote,request,request+'\n...this.device?.kind==="android" && method==="usage.summary" ? {magpieQuery:reqParams} : {},')
+    const methods=totals?'(method==="usage.summary" || method==="usage.total")':'method==="usage.summary"'
+    remote=replace(remote,request,request+'\n...this.device?.kind==="android" && '+methods+' ? {magpieQuery:reqParams} : {},')
     const send='this.toDevice(this.magpieFeed?.project(data) ?? data)'
     remote=replace(remote,send,`const magpieQuery=data?.type==="response" && this.pendingRequests.get(data.id)?.magpieQuery;
       if(magpieQuery) {
-        void magpieAndroidReply(this,data,magpieQuery).then(reply=>{
+        void magpieAndroidReply(this,data,magpieQuery${totals?',this.pendingRequests.get(data.id).method':''}).then(reply=>{
           if(this.state==="open" && this.pendingRequests.get(data.id)?.magpieQuery===magpieQuery) this.toDevice(reply)
         }).catch(()=>{});
         return
