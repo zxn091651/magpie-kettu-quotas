@@ -20,6 +20,7 @@ export const chartAssets = {
   '0.1.73':{host:'host-scope-CKCT09bV.js',worker:'worker-b1ce49d6.js',sessions:'sessions-DA-kpqhG.js',tray:'tray-shared-Byo5q_W_.js'},
   '0.1.74':{host:'host-scope-Cl7K0ZYe.js',worker:'worker-22e463f2.js',sessions:'sessions-DA-kpqhG.js',tray:'tray-shared-Byo5q_W_.js'},
   '0.1.75':{host:'host-scope-Dsp1GGFG.js',worker:'worker-22e463f2.js',sessions:'sessions-DPH3_CMF.js',tray:'tray-shared-qNfrec0x.js'},
+  '0.1.76':{host:'host-scope-UkYaWHLz.js',worker:'worker-e35f4f5d.js',sessions:'sessions-CxbSN1Xr.js',tray:'tray-shared-BZyCblFz.js'},
 }
 export function trialAssets(input) {
   const renderer='out/renderer/assets/', chunks='out/main/chunks/'
@@ -89,17 +90,19 @@ export function trialAssets(input) {
   ]
   const hostBody=v73?'e.startsWith(on)?sn.exec(e)?.[1]':v71?'e.startsWith(rn)?an.exec(e)?.[1]':v70?'e.startsWith(en)?tn.exec(e)?.[1]':'e.startsWith($t)?en.exec(e)?.[1]'
   const hosts=v73?'b(y.getState())':v71?'g(h.getState())':'m(p.getState())'
-  const storeAnchor=recent && (v71||v73) && store.includes(id+'=te()((e,t)=>({byId:{},regeneratingTitles:')
+  const v76=v75 && id==='Y' && store.includes('var Y=L()((e,t)=>({byId:{},regeneratingTitles:')
+  const storeAnchor=v76?'Y=L()((e,t)=>({byId:{},regeneratingTitles:'
+    : recent && (v71||v73) && store.includes(id+'=te()((e,t)=>({byId:{},regeneratingTitles:')
     ? id+'=te()((e,t)=>({byId:{},regeneratingTitles:'
     : id+'='+(recent?'b':'x')+'()((e,t)=>({byId:{},regeneratingTitles:'
   if(store.split(storeAnchor).length!==2 ||
     !shared.includes('function '+fn+'(e){return '+hostBody+'??null:null}') ||
     ![...checks,'function '+(v73?'G':v70?'V':'H')+'(e){return e===null||'+hosts+'.find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
     throw Error('用量刷新或电脑归属接口已变化。')
-  return {host,sessions,tray,worker,layout:v75?'0.1.75':v73?'0.1.73':v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
+  return {host,sessions,tray,worker,layout:v76?'0.1.76':v75?'0.1.75':v73?'0.1.73':v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
 }
 
-function sessionQuotas(input,edits,remote) {
+function sessionQuotas(input,edits,remote,v76) {
   const dir='out/renderer/assets'
   const matches=Object.keys(input.entry(dir).files).filter(name=>/^index-[\w-]+\.js$/.test(name))
   if(matches.length!==1) throw Error('无法唯一定位 Kettu 主界面。')
@@ -109,16 +112,26 @@ function sessionQuotas(input,edits,remote) {
   let ui=input.bytes(path).toString()
   // Keep provider overrides separate from the default account. Limit changes
   // to the meter props, never the state used for steering or sending.
-  ui=replace(ui,'ce=oe?Zl(se,oe):void 0,','ce=oe?Zl(se,oe):void 0,magpieRows=useMagpieRows(Q,A===null),')
-  ui=replace(ui,'limits:ce??[],holding:Sn,account:oe?.account??null,model:h?v:Ir',
-    '...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn),model:h?v:Ir')
+  const limits=v76?'se=ae?ru(oe,ae):void 0,':'ce=oe?Zl(se,oe):void 0,'
+  ui=replace(ui,limits,limits+'magpieRows=useMagpieRows(Q,A===null),')
+  if(v76) {
+    ui=replace(ui,'limits:se??[],holding:Sn,account:ae?.account??null,model:h?v:Fr',
+      '...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn),model:h?v:Fr')
+  } else {
+    ui=replace(ui,'limits:ce??[],holding:Sn,account:oe?.account??null,model:h?v:Ir',
+      '...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn),model:h?v:Ir')
+  }
+  const provider=v76?'y2':'b2'
   ui=replace(ui,'return{...p,key:m,model:_}}',
-    'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:b2({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
-  ui=replace(ui,'{hasAgent:n,key:r,agent:i,model:a}=Vye()',
-    '{hasAgent:n,key:magpieKey,agent:i,model:a,magpieProvider}=Vye()')
-  ui=replace(ui,'s=DA(k6(i?i.hostId:void 0),t)',
-    '{cards:s,key:r}=useMagpiePlans(Q,Ry(),DA(k6(i?i.hostId:void 0),t),t,DA,i,magpieProvider,magpieKey)')
-  ui=replace(ui,'r=DA(k6(),Dl())','r=useMagpiePlans(Q,Ry(),DA(k6(),Dl()),Dl(),DA).cards')
+    'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:'+provider+'({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
+  const [selection,plans,hosts,scope,now]=v76?['Wye','TA','O6','Iy','Pl']:['Vye','DA','k6','Ry','Dl']
+  ui=replace(ui,'{hasAgent:n,key:r,agent:i,model:a}='+selection+'()',
+    '{hasAgent:n,key:magpieKey,agent:i,model:a,magpieProvider}='+selection+'()')
+  const current=plans+'('+hosts+'(i?i.hostId:void 0),t)'
+  const all=plans+'('+hosts+'(),'+now+'())'
+  ui=replace(ui,'s='+current,
+    '{cards:s,key:r}=useMagpiePlans(Q,'+scope+'(),'+current+',t,'+plans+',i,magpieProvider,magpieKey)')
+  ui=replace(ui,'r='+all,'r=useMagpiePlans(Q,'+scope+'(),'+all+','+now+'(),'+plans+').cards')
   edits[path]=[ui,...shared,choose,meter,rows,plans,hook].join('\n')
   syntax(edits[path],true)
   remote=replace(remote,'function androidQuotaFeed(',[choose,mobile,decorate,'function androidQuotaFeed('].join('\n'))
@@ -132,7 +145,8 @@ function sessionQuotas(input,edits,remote) {
 
 export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
   const v70=version==='0.1.70'
-  const v75=version==='0.1.75'
+  const v76=version==='0.1.76'
+  const v75=v76||version==='0.1.75'
   const v73=v75||version==='0.1.74'||version==='0.1.73'
   const v71=version==='0.1.71'||version==='0.1.72'
   const recent=v70||v71||v73
@@ -322,7 +336,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
         return
       }
       `+send)
-    if(v75) remote=sessionQuotas(input,edits,remote)
+    if(v75) remote=sessionQuotas(input,edits,remote,v76)
     syntax(remote,false)
     edits[paths.remote]=remote
   }
