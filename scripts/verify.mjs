@@ -19,7 +19,8 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v75=version==='0.1.75'
+  const v76=version==='0.1.76'
+  const v75=v76||version==='0.1.75'
   const v73=v75||version==='0.1.74'||version==='0.1.73'
   const v71=version==='0.1.71'||version==='0.1.72'
   const recent=v73||v71||version==='0.1.70'
@@ -52,14 +53,14 @@ try {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
     const shared=patched.bytes(paths.plans).toString()
-    const labels=patched.bytes(v75?'out/renderer/assets/Coffee01Icon-DjQqAx0a.js':v73?'out/renderer/assets/Coffee01Icon-CAM5LAtP.js':version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    const labels=patched.bytes(v76?'out/renderer/assets/Coffee01Icon-lHx3ob1Q.js':v75?'out/renderer/assets/Coffee01Icon-DjQqAx0a.js':v73?'out/renderer/assets/Coffee01Icon-CAM5LAtP.js':version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
     function part(text,start,end) {
       const i=text.indexOf(start), j=text.indexOf(end,i)
       assert.ok(i>=0 && j>i,start)
       return text.slice(i,j)
     }
     // Reproduce the exact Intl.ListFormat failure with the original footer.
-    const agents=patched.bytes(v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const agents=patched.bytes(v76?'out/renderer/assets/agents-BemLacYg.js':v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
     const lookup=runInNewContext(part(agents,v75?'function ie(e,n=null)':'function re(e,n=null)','function Q(e,t)')+(v75?';ie':';re'),{
       k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[v75?'u':recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
     function panelHarness(page) {
@@ -212,7 +213,7 @@ try {
     // Use the actual renderer store and query code. Only the host transport
     // and the session cache contents are fixtures.
     const sessions=patched.bytes('out/renderer/assets/'+modern.sessions).toString()
-    assert.ok(version==='0.1.72'||v73 ? sessions.includes('X as Q') && sessions.includes('X=te()((e,t)=>({byId:') : sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
+    assert.ok(v76 ? sessions.includes('Y as Q') && sessions.includes('var Y=L()((e,t)=>({byId:') : version==='0.1.72'||v73 ? sessions.includes('X as Q') && sessions.includes('X=te()((e,t)=>({byId:') : sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
     const tray=patched.bytes('out/renderer/assets/'+modern.tray).toString()
     assert.ok(tray.includes(v73?'x as mr':recent?'x as ar':newer?'x as or':'x as rr'))
     context.magpieHostOf=runInNewContext(part(tray,v73?'var on=`kettu-host:`':v71?'var rn=`kettu-host:`':recent?'var en=`kettu-host:`':next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',v73?'function cn(e)':v71?'function on(e)':recent?'function nn(e)':next?'function tn(e)':'function en(e)')+';x')
@@ -309,7 +310,7 @@ try {
     remoteReply=null
     await expectTotal(175) // failed remote must not consume the local gateway copy
     if(v73) {
-      const hostList=patched.bytes(v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
+      const hostList=patched.bytes(v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
       const ast=(await import('../adapter/structure.mjs')).syntax(hostList,true)
       const get=name=>{
         const fn=ast.body.find(n=>n.type==='FunctionDeclaration' && n.id.name===name)
@@ -509,7 +510,9 @@ try {
     console.log('Usage preview OK: native, smart, gateway, prices, time bins, remote and expiry')
     if(v73) {
       assert.ok(shared.includes('export { Bc as magpieNativeRings }'))
-      const scope=runInNewContext(part(labels,'var gC=` · `','function SC(')+
+      const scope=runInNewContext(v76?part(labels,'var CC=` · `','function kC(')+
+        part(labels,'function RC(','function zC(')+';({u:$,_:RC})':
+        part(labels,'var gC=` · `','function SC(')+
         part(labels,'function jC(','function MC(')+';({u:$,_:jC})')
       plans=runInNewContext(part(shared,'function Ec(','var Dc=')+
         part(shared,'var Ic=6e4','var $=')+part(shared,'function Gc(','function Kc(')+
@@ -607,10 +610,19 @@ try {
     // Exercise the injected renderer helpers and the original sidebar model
     // together without starting Electron or using real accounts.
     const base='out/renderer/assets/'
-    const ui=patched.bytes(base+'index-BMpUpAl8.js').toString()
-    assert.ok(ui.includes('...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
-    assert.equal(ui.match(/=useMagpiePlans\(Q,Ry\(/g).length,2)
-    const model=patched.bytes(base+'model-DjTibvPU.js').toString()
+    const ui=patched.bytes(base+(v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
+    assert.ok(ui.includes(v76?'...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn)':'...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
+    // The injected hook needs the list of hosts with their agents. Its minified
+    // neighbours return a selection object, so pin the export, not just a name.
+    const hostsHook=ui.match(/=useMagpiePlans\(Q,([\w$]+)\(\)/g).map(s=>s.slice(18,-2))
+    assert.equal(hostsHook.length,2)
+    assert.equal(hostsHook[0],hostsHook[1])
+    const [,names,hostModule]=ui.match(/import\{([^}]*)\}from"\.\/(window-host-(?!away)[\w-]+\.js)"/)
+    const imported=names.split(',').map(s=>s.split(' as ')).find(([,local])=>local===hostsHook[0])?.[0]
+    const windowHost=patched.bytes(base+hostModule).toString()
+    const listed=windowHost.match(/export\{([^}]*)\}/)[1].split(',').map(s=>s.split(' as ')).find(([,name])=>name===imported)[0]
+    assert.match(windowHost.slice(windowHost.indexOf('function '+listed+'()')).split('}function ')[0],/\.map\(\(e,n\)=>\(\{hostId:e,agents:/)
+    const model=patched.bytes(base+(v76?'model-CJSJtPdN.js':'model-DjTibvPU.js')).toString()
     const {plan,select}=runInNewContext(model.slice(model.indexOf('var c=['),model.indexOf('export{'))+
       ';({plan:p,select:w})',{n:()=>'ok',i:items=>items.map(e=>e.item),a:()=>null,r:()=>({poolWindows:[],exhaustedSecondary:[]})})
     const {useMagpiePlans,magpieMeter}=runInNewContext(ui.slice(ui.indexOf('function magpieAccountKey('))+
