@@ -124,14 +124,14 @@ function sessionQuotas(input,edits,remote,v76) {
   const provider=v76?'y2':'b2'
   ui=replace(ui,'return{...p,key:m,model:_}}',
     'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:'+provider+'({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
-  const [selection,plans,hosts,scope,now]=v76?['Wye','TA','O6','Iy','Pl']:['Vye','DA','k6','Ry','Dl']
+  const [selection,planner,hosts,scope,now]=v76?['Wye','TA','O6','zy','Pl']:['Vye','DA','k6','Ry','Dl']
   ui=replace(ui,'{hasAgent:n,key:r,agent:i,model:a}='+selection+'()',
     '{hasAgent:n,key:magpieKey,agent:i,model:a,magpieProvider}='+selection+'()')
-  const current=plans+'('+hosts+'(i?i.hostId:void 0),t)'
-  const all=plans+'('+hosts+'(),'+now+'())'
+  const current=planner+'('+hosts+'(i?i.hostId:void 0),t)'
+  const all=planner+'('+hosts+'(),'+now+'())'
   ui=replace(ui,'s='+current,
-    '{cards:s,key:r}=useMagpiePlans(Q,'+scope+'(),'+current+',t,'+plans+',i,magpieProvider,magpieKey)')
-  ui=replace(ui,'r='+all,'r=useMagpiePlans(Q,'+scope+'(),'+all+','+now+'(),'+plans+').cards')
+    '{cards:s,key:r}=useMagpiePlans(Q,'+scope+'(),'+current+',t,'+planner+',i,magpieProvider,magpieKey)')
+  ui=replace(ui,'r='+all,'r=useMagpiePlans(Q,'+scope+'(),'+all+','+now+'(),'+planner+').cards')
   edits[path]=[ui,...shared,choose,meter,rows,plans,hook].join('\n')
   syntax(edits[path],true)
   remote=replace(remote,'function androidQuotaFeed(',[choose,mobile,decorate,'function androidQuotaFeed('].join('\n'))
