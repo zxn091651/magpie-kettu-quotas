@@ -161,19 +161,14 @@ function devicePreview(all) {
   const selected=devices.find(d=>d.key===deviceKey)
   if(!selected) deviceKey='all'
   if(devices.length) {
-    for(const d of [{key:'all',name:'全部电脑',periods:all.periods},...devices]) {
+    for(const d of [{key:'all',name:'全部电脑'},...devices]) {
       const b=node(tabs,'button',d.name)
       b.setAttribute('aria-pressed',d.key===deviceKey)
-      const {comparison,overall,remoteInfo}=d.periods[usageDays]
-      const recent=comparison && Date.now()-comparison.at<=remoteTTL()
-      const combined=remoteInfo && all.db
-      node(b,'small',(combined||recent?'合并 ':'网关 ')+(combined?overall.smart.tokens:recent?comparison.total.smart:overall.magpie.tokens).toLocaleString('zh-CN')+' Token')
       b.onclick=()=>{deviceKey=d.key;usageBreak='model';renderUsage()}
     }
   }
   const remote=selected?.remote
   el('scopeTitle').textContent=remote?selected.name+' · 远程用量对照':selected?'这台电脑 · 用量对照':'全部电脑 · 用量对照'
-  el('scopeHint').textContent=remote?'':selected?'仅本机 Kettu 与可归属到本机的网关调用。':'完整网关日志包含无法归属的调用。'
   return selected??all
 }
 
@@ -210,10 +205,10 @@ function remoteView(compare,view) {
     for(const n of match?[m.native,m.magpie,m.overlap,m.smart]:smart?[m.native,m.added,m.smart]:[m[view]]) node(row,'td',fmt(n))
   }
   if(!body.children.length) node(node(body,'tr'),'td','此范围暂无记录').colSpan=columns.length
-  el('usageNote').textContent='远程汇总 · '+new Date(at).toLocaleTimeString()+' 更新 · Kettu 未提供逐笔费用和缓存明细'
+  el('usageNote').textContent=new Date(at).toLocaleTimeString()+' 更新'
 }
 function supportsDeviceUsage(adapter) {
-  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73'].includes(adapter.version)
+  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75'].includes(adapter.version)
 }
 function renderUsage() {
   const all=data.usageStats
@@ -224,39 +219,24 @@ function renderUsage() {
   const compatible=supportsDeviceUsage(adapter) || adapter.version==='0.1.67'
   const linked=adapter.state==='installed' && compatible
   el('chartState').textContent=target==='native'?'Kettu 保留原生统计':
-    !linked?(compatible?'请先重新接入 Kettu':'需 Windows Kettu 0.1.67、0.1.68、0.1.69、0.1.70、0.1.71、0.1.72 或 0.1.73 指定构建'):
+    !linked?(compatible?'请先重新接入 Kettu':'需 Windows Kettu'):
     !all || (target==='smart'&&!all.db)?'统计暂不可用，保留原生数据':supportsDeviceUsage(adapter)?'已生成图表数据 · 打开用量页后跟随同步更新':'此版本 Kettu 每 30 秒读取图表'
   el('usageRange').hidden=!all
   el('usageBody').hidden=!all
   if(!all) {
-    for(const id of ['usageTrend','usageHead','usageRows','usageAxis','usageNote','usageMeta','usageDevices','remoteSummary','scopeTitle','scopeHint','routeHint','chartHint']) el(id).replaceChildren()
+    for(const id of ['usageTrend','usageHead','usageRows','usageAxis','usageNote','usageMeta','usageDevices','remoteSummary','scopeTitle']) el(id).replaceChildren()
     for(const n of el('usageViews').querySelectorAll('strong,small')) n.textContent=''
     return
   }
   const stats=devicePreview(all)
-  const {overall:g,points,models,routes,remoteInfo:remote}=stats.periods[usageDays]
-  const period=usageDays===1?'今日':'近 '+usageDays+' 天'
-  const endpoint=id=>({magpie:'Magpie',other:'其他地址'})[stats.endpoints?.[id]]||'未识别'
-  el('routeHint').textContent=stats.db?
-    '当前默认地址 · Codex '+endpoint('codex')+' · Claude Code '+endpoint('claude-code')+
-    '　｜　'+period+'地址与日志一致 '+routes.address+' 轮 · 仅日志匹配 '+routes.logs+' 轮'+
-    (routes.conflict?' · 来源冲突 '+routes.conflict+' 轮（保留 Kettu）':''):''
-  el('chartHint').textContent=target==='smart'&&stats.db
-    ?period+'采用 Magpie '+g.gateway.tokens.toLocaleString()+' Token，保留 Kettu '+g.direct.tokens.toLocaleString()+' Token。'
-    :target==='magpie'?period+'网关共 '+g.magpie.tokens.toLocaleString()+' Token。':''
-  const compare=stats.periods[usageDays].comparison
+  const {overall:g,points,models,remoteInfo:remote,comparison:compare}=stats.periods[usageDays]
   const historical=compare && Date.now()-compare.at>remoteTTL()
   const available=stats.db || !!compare
   const view=available?usageView:'magpie'
   const detailMatches=!compare || (compare.total.magpie===g.magpie.tokens &&
     compare.models.every(r=>r.magpie===(models.find(m=>m.model===r.model)?.magpie.tokens??0)))
   const detailed=view==='magpie' && (historical || detailMatches)
-  if(stats.remote) {
-    el('chartHint').textContent=''
-    el('scopeHint').textContent=historical?'仅 Kettu 和智能合并沿用 '+new Date(compare.at).toLocaleTimeString()+' 的远程快照。仅 Magpie 显示最新网关记录。请检查桌面 Kettu 和远程电脑是否在线。':
-      compare?'远程读取 '+new Date(compare.at).toLocaleTimeString()+' · Kettu 按会话和配对地址归属，远程原生用量优先，重叠部分只计一次。':
-      !supportsDeviceUsage(data.adapter)?'远程用量对照需要 Kettu 0.1.68、0.1.69、0.1.70、0.1.71、0.1.72 或 0.1.73 指定构建。':'等待远程 Kettu 汇总。请保持桌面 Kettu 运行并连接该电脑，接入新版后会自动更新。'
-  }
+  if(historical && view!=='magpie') el('usageStatus').textContent+=' · 远程快照已过期'
   el('usageBreakdown').hidden=!!stats.remote && !compare
   if(stats.remote && !compare) usageBreak='model'
   const fmt=n=>n.toLocaleString('zh-CN')
@@ -264,16 +244,6 @@ function renderUsage() {
   const pct=m=>known(m)?(m.read*100/known(m)).toFixed(1)+'%':'—'
   const selected=(group,id=view)=>group[id]
   const cost=m=>!known(m)||known(m)===m.unpriced?'—':'US$'+m.cost.toFixed(2)+(m.unpriced?'*':'')
-  if(remote && stats.db) {
-    el('scopeHint').textContent='远程电脑已核对 '+remote.received+'/'+remote.devices+' 台'+
-      (remote.oldest?' · '+new Date(remote.oldest).toLocaleTimeString():'')+
-      (remote.received<remote.devices?' · 待核对电脑的独有用量尚未加入。':'')+
-      ' · 网关含未归属用量。'
-    el('chartHint').textContent=view==='smart'?
-      '网关 '+fmt(g.gateway.tokens)+' + 本机独有 '+fmt(known(g.direct))+' + 远程独有 '+fmt(remote.extra)+' = '+fmt(g.smart.tokens)+' Token':
-      view==='native'?'本机 '+fmt(known(g.native))+' + 远程 '+fmt(remote.native)+' = '+fmt(g.native.tokens)+' Token':
-      '完整网关用量 · '+fmt(g.magpie.tokens)+' Token'
-  }
   for(const b of el('usageRange').children) b.setAttribute('aria-pressed',Number(b.dataset.range)===usageDays)
   for(const b of el('usageBreakdown').children) b.setAttribute('aria-pressed',b.dataset.break===usageBreak)
   for(const b of el('usageViews').children) {
@@ -356,10 +326,7 @@ function renderUsage() {
     }
     if(!body.children.length) node(node(body,'tr'),'td','此范围暂无记录').colSpan=labels.length
   }
-  el('usageNote').textContent=(match?'以上为去重统计。':'')+(stats.remote?'仅统计经本机 Magpie 的远程请求':stats.db?
-    '智能合并采用 Magpie '+fmt(g.gateway.tokens)+' Token · 保留 Kettu '+fmt(g.direct.tokens)+' Token':'Kettu 数据库不可用，无法去重')
-    +' · '+new Date(stats.writtenAt).toLocaleTimeString()+' 更新'+(stats.pricesAsOf?' · 价格表 '+stats.pricesAsOf:'')
-    +(stats.limited?' · 网关日志未完整覆盖':'')
+  el('usageNote').textContent=new Date(stats.writtenAt).toLocaleTimeString()+' 更新'
 }
 el('chartMode').onchange=()=>save({chartMode:el('chartMode').value})
 el('usageRange').onclick=e=>{if(e.target.dataset.range){usageDays=Number(e.target.dataset.range);renderUsage()}}
@@ -420,7 +387,7 @@ function draw(next) {
     declined:'未授权接入 Kettu '+link.version+' · 已取消或超时，未修改文件',
     waiting:link.newer?'检测到新版 Kettu '+link.version+' · 从托盘退出后自动检查兼容性':'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
     confirming:link.newer?'Kettu '+link.version+' 结构检查通过 · 请在 Windows 中选择是否允许本次接入':'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.12',
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.13',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
     ready:'未接入 · 已识别 Kettu '+link.version,
@@ -438,7 +405,7 @@ function draw(next) {
   el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='checking'?'正在检查':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
   el('restore').disabled=!connected && link.state!=='upgrade'
   cacheControls()
-  el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+(supportsDeviceUsage(link)?'远程汇总随桌面 Kettu 在线更新，手机在请求时读取最新数据。':'旧版 Kettu 仍按原周期读取。')
+  el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+(supportsDeviceUsage(link)?'远程汇总随桌面 Kettu 在线更新，手机在请求时读取最新数据。':'')
   drawSyncStatus(data)
   el('count').textContent=(data.accounts??0)+' 个账号 · '+allRows().filter(a=>a.checked).length+' 个订阅已选 · 去重前 '+size+' 张卡片'
   el('settingsInfo').textContent='阈值 '+prefs.threshold+' · 窗口 '+prefs.windowSecs+' 秒 · 端口 '+data.port
@@ -459,7 +426,7 @@ function draw(next) {
   const phoneStatus=el('phoneUsageStatus')
   phoneStatus.className=ready?'green':''
   phoneStatus.textContent=!canShare?'请选择智能合并或仅 Magpie':
-    !phoneUsage?'需接入 Windows Kettu 0.1.68、0.1.69、0.1.70、0.1.71、0.1.72 或 0.1.73 指定构建':!prefs.androidUsage?
+    !phoneUsage?'需接入 Windows Kettu':!prefs.androidUsage?
     (prefs.android?'当前只同步额度，勾选此项才能同步用量':'用量同步已关闭'):
     !ready?'已勾选，等待有效的本机用量快照':
     '本机提供的网关部分 · 今日 '+phone.tokens.toLocaleString('zh-CN')+' · 90 天 '+phone.ninety.toLocaleString('zh-CN')+' Token · '+new Date(phone.writtenAt).toLocaleTimeString()

@@ -10,7 +10,7 @@ import { identify, isNewerRelease, build, sha, unsupportedBuild, archive, prepar
 const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
 export const backupFor = (file, target) => file + '.magpie-' + target.version +
-  (target.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73'].includes(target.version) ? '-'+target.original.slice(0,16) : '') + '.bak'
+  (target.experimental || !['0.1.65','0.1.67'].includes(target.version) ? '-'+target.original.slice(0,16) : '') + '.bak'
 const cache = new Map()
 
 async function digest(file, fresh = false) {

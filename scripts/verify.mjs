@@ -19,7 +19,8 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v73=version==='0.1.73'
+  const v75=version==='0.1.75'
+  const v73=v75||version==='0.1.74'||version==='0.1.73'
   const v71=version==='0.1.71'||version==='0.1.72'
   const recent=v73||v71||version==='0.1.70'
   const newer=recent||version==='0.1.69'
@@ -51,28 +52,33 @@ try {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
     const shared=patched.bytes(paths.plans).toString()
-    const labels=patched.bytes(v73?'out/renderer/assets/Coffee01Icon-CAM5LAtP.js':version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    const labels=patched.bytes(v75?'out/renderer/assets/Coffee01Icon-DjQqAx0a.js':v73?'out/renderer/assets/Coffee01Icon-CAM5LAtP.js':version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
     function part(text,start,end) {
       const i=text.indexOf(start), j=text.indexOf(end,i)
       assert.ok(i>=0 && j>i,start)
       return text.slice(i,j)
     }
     // Reproduce the exact Intl.ListFormat failure with the original footer.
-    const agents=patched.bytes(v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
-    const lookup=runInNewContext(part(agents,'function re(e,n=null)','function Q(e,t)')+';re',{
-      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
+    const agents=patched.bytes(v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const lookup=runInNewContext(part(agents,v75?'function ie(e,n=null)':'function re(e,n=null)','function Q(e,t)')+(v75?';ie':';re'),{
+      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[v75?'u':recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
     function panelHarness(page) {
       const jsx=(tag,props)=>({tag,props})
-      const ui=runInNewContext(part(page,'function Cn(e)','function wn(')+
+      const panel=v75?part(page,'function wn(e)','function Tn(')+
+        part(page,'function Kr({page:e})','function qr(')+
+        part(page,'function fi({page:e','L(a,`Alert02Icon`')+';({footer:fi,filter:Kr})':
+        part(page,'function Cn(e)','function wn(')+
         part(page,'function Gr({page:e})','function Kr(')+
-        part(page,'function di({page:e',recent?'L(a,`Alert02Icon`':newer?'L(i,`Alert02Icon`':next?'F(i,`Alert02Icon`':'F(a,`Alert02Icon`')+';({footer:di,filter:Gr})',{
+        part(page,'function di({page:e',recent?'L(a,`Alert02Icon`':newer?'L(i,`Alert02Icon`':next?'F(i,`Alert02Icon`':'F(a,`Alert02Icon`')+';({footer:di,filter:Gr})'
+      const ui=runInNewContext(panel,{
         q:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Yt:()=>0,
         nt:{getState:()=>({})},vt:()=>[],at:lookup,$:{jsx,jsxs:jsx},Z:'icon',_:'icon',E:'icon',Y:fn=>fn({filters:{agent:'all'}}),Ht:'agentMark',
         K:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),Xt:()=>0,
         rt:{getState:()=>({})},yt:()=>[],ot:lookup,li:()=>'',ui:()=>'',Q:{jsx,jsxs:jsx},
         X:'icon',d:'i',J:fn=>fn({filters:{agent:'all'}}),Ur:'menu',Ut:'agentMark',x:'filter',
         ...(recent?{J:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),tt:{getState:()=>({})},
-          _t:()=>[],it:lookup,X:fn=>fn({filters:{agent:'all'}}),C:'icon',m:'i'}:{})})
+          _t:()=>[],it:lookup,X:fn=>fn({filters:{agent:'all'}}),C:'icon',m:'i'}:{}),
+        ...(v75?{dt:()=>[],ot:lookup,Wr:'menu',di:()=>'',J:fn=>fn({filters:{agent:'all'}})}:{})})
       return page=>({foot:ui.footer({page,agent:'all',unpriced:0}).props.children[2].props.children,
         choices:ui.filter({page})?.props.choices})
     }
@@ -80,7 +86,8 @@ try {
     assert.throws(()=>panelHarness(originalPage)({summary:{sources:{Magpie:'log'}}}),/not a string|undefined|non String/)
     const patchedPage=patched.bytes(paths.usage).toString()
     assert.doesNotMatch(patchedPage,/MagpieUsageBar|magpieMode|magpieTick/)
-    assert.equal(part(patchedPage,'function Hr(','function Ur('),part(originalPage,'function Hr(','function Ur('))
+    const header=page=>v75?part(page,'function Ur(','function Wr('):part(page,'function Hr(','function Ur(')
+    assert.equal(header(patchedPage),header(originalPage))
     const renderPanel=panelHarness(patchedPage)
     // Execute the patched store's actual day/hour/range refresh with a tiny fake IPC transport.
     const host=patched.bytes('out/renderer/assets/'+modern.host).toString()
@@ -127,11 +134,14 @@ try {
       re:()=>({kind:'sameTime',range}),te:()=>bounds,ie:()=>true,oe:()=>bounds,
       E:(date,days)=>date+days*86400000,ee:()=>[{from:start-40*86400000,offset:0}],
       j:(...args)=>context.transport(...args),O:e=>String(e)})
-    const core=v73?part(host,'var Kt=2e3,qt=','var Zt=3e4')+part(host,'async function Mn(e,t)','async function In(e)'):
+    if(v75) Object.assign(context,{Tn:new Map(),En:null,Dn:null,xn:()=>hosts,wn:()=>'',A:()=>0,N:()=>range,
+      oe:()=>range,ne:()=>({kind:'sameTime',range}),re:()=>true,ae:()=>bounds,M:(...args)=>context.transport(...args)})
+    const core=v75?part(host,'var Kt=2e3,qt=','var Zt=3e4')+part(host,'async function Nn(e,t)','async function Ln(e)'):
+      v73?part(host,'var Kt=2e3,qt=','var Zt=3e4')+part(host,'async function Mn(e,t)','async function In(e)'):
       v71?part(host,'var Gt=2e3,Kt=','var Xt=3e4')+part(host,'async function On(e,t)','async function Mn(e)'):
       newer?part(host,recent?'var Ut=2e3,Wt=':'var Ht=2e3,Ut=',recent?'var Jt=3e4':'var qt=3e4')+part(host,'async function Tn(e,t)','async function kn(e)'):
       part(host,'var Bt=2e3,Vt=','var Gt=3e4')+part(host,'async function Sn(e,t)','async function En(e)')
-    const refresh=runInNewContext(core+host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')+(v73?';Nn':v71?';kn':newer?';En':';Cn'),context)
+    const refresh=runInNewContext(core+host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')+(v75?';Pn':v73?';Nn':v71?';kn':newer?';En':';Cn'),context)
     for(const [mode,expected] of [['native',50],['smart',150],['magpie',200]]) {
       await writeFile(preferences,JSON.stringify({usage:true,chartMode:mode}))
       await writeFile(usagePath,JSON.stringify({...usage,mode,version:mode==='smart'?2:1,buckets:mode==='smart'?[bucket]:usage.buckets}))
@@ -299,7 +309,7 @@ try {
     remoteReply=null
     await expectTotal(175) // failed remote must not consume the local gateway copy
     if(v73) {
-      const hostList=patched.bytes('out/renderer/assets/hosts-Dluv0aoS.js').toString()
+      const hostList=patched.bytes(v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
       const ast=(await import('../adapter/structure.mjs')).syntax(hostList,true)
       const get=name=>{
         const fn=ast.body.find(n=>n.type==='FunctionDeclaration' && n.id.name===name)
@@ -308,8 +318,8 @@ try {
       }
       const picker=runInNewContext(['W','E','H'].map(get).join('\n')+';H')
       const peer={id:remote,connection:{state:'offline'}}
-      const selectors=runInNewContext(part(host,'function bn(){return x(b(','function xn()')+
-        part(host,'function G(e){return e===null||b(','var wn=new Me')+';({bn,G})',
+      const selectors=runInNewContext((v75?part(host,'function xn(){return x(b(','function Sn()'):part(host,'function bn(){return x(b(','function xn()'))+
+        part(host,'function G(e){return e===null||b(',v75?'var Tn=new je':'var wn=new Me')+(v75?';({xn,G})':';({bn,G})'),
         {x:picker,b:x=>x,y:{getState:()=>[peer]},W:context.W})
       Object.assign(context,selectors)
       remoteReply=reply(120)
@@ -321,14 +331,14 @@ try {
       state.hostFilter='this-computer'
       await expectTotal(50)
       state.hostFilter=null
-      Object.assign(context,{bn:()=>hosts,G:()=>true})
+      Object.assign(context,{[v75?'xn':'bn']:()=>hosts,G:()=>true})
       let reloads=0
-      const incremental=runInNewContext(part(host,'async function In(e)','function Ln(')+';In',
-        {K:true,J:0,Tn:null,G:e=>e==='online',X:()=>reloads++,W:{getState:()=>({})}})
+      const incremental=runInNewContext(v75?part(host,'async function Ln(e)','function Rn(')+';Ln':part(host,'async function In(e)','function Ln(')+';In',
+        {K:true,J:0,Tn:null,En:null,G:e=>e==='online',X:()=>reloads++,W:{getState:()=>({})}})
       await incremental('online')
       await incremental('offline')
       assert.equal(reloads,1)
-      console.log('0.1.73 selector, reconnect and full refresh on incremental invalidation OK')
+      console.log(version,'selector, reconnect and full refresh on incremental invalidation OK')
     } else if(v71) {
       // Exercise the actual selector and online check, including reconnection.
       const hostFile=version==='0.1.72'?'hosts-7RxLx4_w.js':'hosts-DjVBdTqi.js'
@@ -539,8 +549,8 @@ try {
     plans=await import(pathToFileURL(join(dir,basename(paths.plans))))
   }
   const src=patched.bytes(paths.usage).toString()
-  const component=modern?'cr':'sr'
-  const section=src.slice(src.indexOf('function '+component+'({used:e})'),src.indexOf(modern?'function lr(){':'function cr(){'))
+  const component=v75?'lr':modern?'cr':'sr'
+  const section=src.slice(src.indexOf('function '+component+'({used:e})'),src.indexOf(v75?'function ur(){':modern?'function lr(){':'function cr(){'))
   const helpers=src.slice(src.indexOf('function magpieAccountKey('),src.indexOf('const __vite__mapDeps'))
   const existing={key:'original',rings:[],readAt:now}
   const render=(items,hostId,native=[existing])=>{
@@ -565,6 +575,8 @@ try {
       Z:context.Q,Q:context.$,en:context.$t,E:context.m,Se:plans.r,_e:plans.n,
       Qe:context.Je,dr:'plan',ur:'resets',X:'icon',g:'down',
     })
+    if(v75) Object.assign(context,{lt:context._t,nt:context.i,ut:()=>null,en:context.$t,Oe:context.m,
+      Ce:plans.r,_e:plans.n,ye:()=>null,Qe:context.Je,un:'switch',fr:'plan',dr:'resets'})
     return runInNewContext(helpers+'\n'+section+'\n'+component+'({used:{}})',context).props.children[1].props.children
   }
   const [cards,resets]=render(rows,null)
