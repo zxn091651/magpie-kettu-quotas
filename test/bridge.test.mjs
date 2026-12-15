@@ -451,7 +451,6 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
   const app=await start({...opts,autoConnect:true},{
     status:async()=>({state:'ready'}), firstRun:async()=>{actions.push('first');return true},
     change:async action=>{actions.push(action);return 'tested'},
-    tryCompatibility:async hash=>{actions.push(hash);return 'single attempt'},
   })
   t.after(async()=>{await app.close();upstream.close();await rm(dir,{recursive:true,force:true})})
   await app.ready
@@ -492,19 +491,14 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
   assert.equal((await fetch(url+'/adapter/restore',{method:'POST',headers:confirmed})).status,200)
   // Every successful gateway sync checks for a replaced Kettu build.
   assert.deepEqual(actions,['first','first','first','restore','first'])
-  const trial=url+'/adapter/try', hash='a'.repeat(64)
-  const attempt=extra=>fetch(trial,{method:'POST',headers:{...confirmed,...extra}})
-  const consent={'X-Trial-Consent':'once','X-Trial-Hash':hash}
-  for(const headers of [{},{'X-Trial-Hash':hash},{...consent,'X-Trial-Hash':'invalid'},
-    {...consent,'X-Action-Confirm':''},{...consent,Origin:'https://example.org'}]) {
-    assert.equal((await attempt(headers)).status,403)
-  }
-  assert.equal(actions.includes(hash),false)
-  assert.equal((await (await attempt(consent)).json()).notice,'single attempt')
-  assert.equal((await attempt({})).status,403)
+  const hash='a'.repeat(64)
+  assert.doesNotMatch(html,/tryBuild|trialBox|尝试兼容新版本/)
+  assert.equal((await fetch(url+'/adapter/try',{method:'POST',headers:{
+    ...confirmed,'X-Trial-Consent':'once','X-Trial-Hash':hash,
+  }})).status,404)
   await fetch(url+'/settings',{headers,method:'POST',body:JSON.stringify({trialHash:hash,experimental:true,canTry:true})})
   assert.doesNotMatch(await readFile(join(dir,'preferences.json'),'utf8'),/trialHash|experimental|canTry/)
-  assert.equal(actions.filter(x=>x===hash).length,1)
+  assert.equal(actions.includes(hash),false)
   const path=join(dir,'usage-preview.json')
   assert.equal(status.prefs.usage,true)
   assert.equal(status.prefs.android,false)

@@ -5,7 +5,7 @@ import { constants } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import { join, basename, resolve } from 'node:path'
-import { identify, build, sha, unsupportedBuild, archive, prepareTrial } from './archive.mjs'
+import { identify, isNewerRelease, build, sha, unsupportedBuild, archive, prepareTrial } from './archive.mjs'
 
 const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
@@ -44,11 +44,11 @@ async function inspect(file,hash) {
   const data=await readFile(file)
   if (sha(data)!==hash) throw Error('检查期间资源已变化。')
   let target=unsupportedBuild(data,hash)
-  if(target.version && !target.canTry) {
+  if(target.hasMarker) {
     // An embedded fingerprint alone cannot authorize a restore. Reproduce
     // the entire adapted archive from the independently hashed original.
     const original=archive(data).tree.magpieQuotaSource
-    const failure={...target,reason:'无法核实单次兼容的原版备份或接入文件，已停止写入。'}
+    const failure={...target,reason:'无法核实兼容接入的原版备份或接入文件，已停止写入。'}
     if(typeof original!=='string' || !/^[a-f0-9]{64}$/.test(original)) return failure
     const backup=backupFor(file,{original,version:target.version,experimental:true})
     if(await missingOrHash(backup,true)!==original) return failure
@@ -70,23 +70,71 @@ async function checkClosed() {
   if (/Kettu\.exe/i.test(stdout)) throw Object.assign(Error('请先从系统托盘完全退出 Kettu，再重试。'), {code:'KETTU_RUNNING'})
 }
 
+// A newer build has a dedicated one-use opt-in instead of the normal Yes/No.
+// No default accept action. Closing, Escape and timeout all decline.
+const compatibilityDialog=`
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "Magpie / Kettu · 新版本兼容授权"
+$form.StartPosition = "CenterScreen"
+$form.FormBorderStyle = "FixedDialog"
+$form.MaximizeBox = $false
+$form.MinimizeBox = $false
+$form.TopMost = $true
+$form.AutoSize = $true
+$form.AutoSizeMode = "GrowAndShrink"
+$layout = New-Object System.Windows.Forms.FlowLayoutPanel
+$layout.FlowDirection = "TopDown"
+$layout.AutoSize = $true
+$layout.WrapContents = $false
+$layout.Padding = 16
+$label = New-Object System.Windows.Forms.Label
+$label.AutoSize = $true
+$label.MaximumSize = New-Object System.Drawing.Size(510,0)
+$label.Text = $env:MAGPIE_CONFIRM_TEXT
+$layout.Controls.Add($label)
+$buttons = New-Object System.Windows.Forms.FlowLayoutPanel
+$buttons.AutoSize = $true
+$no = New-Object System.Windows.Forms.Button
+$no.Text = "不允许"
+$no.AutoSize = $true
+$no.DialogResult = "Cancel"
+$allow = New-Object System.Windows.Forms.Button
+$allow.Text = "仅本次允许兼容并接入"
+$allow.AutoSize = $true
+$allow.DialogResult = "OK"
+$buttons.Controls.Add($no)
+$buttons.Controls.Add($allow)
+$layout.Controls.Add($buttons)
+$form.Controls.Add($layout)
+$form.CancelButton = $no
+$form.Add_Shown({ $no.Select() })
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 120000
+$timer.Add_Tick({ $form.Close() })
+$timer.Start()
+try {
+  if ($form.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "ALLOW_ONCE" }
+} finally { $timer.Dispose(); $form.Dispose() }
+`
+
 // A web request alone must never authorize a change to the desktop app.
-// All text is passed as data, and the dialog defaults to No on timeout.
 async function confirmLocally(action, file, target) {
+  const newer=action==='install' && target.experimental
   const text = action === 'install'
-    ? '允许安装 Magpie 额度与用量图表适配吗？将备份并修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。0.1.69 至 0.1.73 开启用量同步后还会发送已匹配的本机和远端项目目录名，保留此前的同步选择。'
+    ? '将先备份并校验原版，再修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭，保留此前的选择。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。支持项目同步的构建还会发送匹配到的本机和远端项目目录名。'
     : '要移除 Magpie 额度接入并还原 Kettu 原版资源吗？'
-  const warning=target.experimental?(action==='install'?
-    '仅尝试一次兼容。插件尚未验证此构建，接入可能导致 Kettu 无法启动。将先备份原版。下次尝试需重新授权。\n\n':
-    '将还原单次兼容之前的原版备份。\n\n'):''
-  const note = warning+'Kettu '+target.version+' · '+(target.experimental?'未验证构建':'已核对原版')+' SHA-256 '+target.original.slice(0,16)+'…'
-  const message = [text, note, file, '请从托盘完全退出 Kettu，再选择“是”。不会自动关闭 Kettu。'].join('\n\n')
-  const script = '$w = New-Object -ComObject WScript.Shell; $w.Popup($env:MAGPIE_CONFIRM_TEXT,120,"Magpie / Kettu",4388)'
+  const note = 'Kettu '+target.version+' · '+(target.experimental?'未验证构建':'已核对原版')+' SHA-256 '+target.original.slice(0,16)+'…'
+  const question=newer?'是否允许针对这个未验证构建进行本次兼容接入？结构检查已通过，仍可能导致 Kettu 无法启动。授权不保存。接入会保留至更新或在 Magpie 中移除。':
+    action==='install'?'允许安装 Magpie 额度与用量图表适配吗？':'请确认还原备份。'
+  const message = [note, question, text, file, '请保持 Kettu 完全退出。'].join('\n\n')
+  const script = newer ? compatibilityDialog : '$w = New-Object -ComObject WScript.Shell; $w.Popup($env:MAGPIE_CONFIRM_TEXT,120,"Magpie / Kettu",4388)'
   const {stdout} = await exec(system('WindowsPowerShell','v1.0','powershell.exe'),
     ['-NoProfile','-NonInteractive','-Command',script], {
       windowsHide:true, timeout:125000, env:{ ...process.env, MAGPIE_CONFIRM_TEXT:message },
     })
-  return stdout.trim() === '6'
+  return stdout.trim() === (newer?'ALLOW_ONCE':'6')
 }
 
 export async function replaceArchive(action, path, ensureClosed = checkClosed, confirm = confirmLocally) {
@@ -102,12 +150,13 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash) {
   let target = await inspect(file,previous)
   let trial
   if(trialHash!==undefined) {
-    if(action!=='install' || !target.canTry || previous!==trialHash) throw Error('构建已变化，请刷新后重新确认。')
+    if(action!=='install' || !target.reason || target.hasMarker || !isNewerRelease(target.version) ||
+       previous!==trialHash) throw Error('构建已变化，请刷新后重新确认。')
     await ensureClosed()
     const data=await readFile(file)
     if(sha(data)!==trialHash) throw Error('检查期间资源已变化。')
     try { trial=prepareTrial(data) }
-    catch { throw Error('此构建未通过完整性或模块结构检查，无法兼容。未写入 Kettu，请等待插件更新。') }
+    catch { throw Object.assign(Error('Kettu '+target.version+' 未通过完整性或模块结构检查，未修改文件。请等待插件更新。'),{code:'INCOMPATIBLE'}) }
     target=trial.target
   }
   if (target.reason) throw Error(target.reason)
@@ -175,6 +224,12 @@ async function detect(root) {
   const [file] = matches
   const hash = await digest(file)
   const target = await inspect(file,hash)
+  if(target.reason && !target.hasMarker && isNewerRelease(target.version)) {
+    const {version}=target
+    const saved=await missingOrHash(backupFor(file,{version,original:hash,experimental:true}))
+    if(saved!==null && saved!==hash) return {state:'backup',file,version}
+    return {state:'newer',file,version,hash,hasBackup:saved!==null}
+  }
   if (target.reason) return {state:'unsupported',file,...target}
   const {original,version} = target
   const backup = await missingOrHash(backupFor(file,target))
@@ -196,12 +251,32 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
     }
     return result
   }
-  let phase = ''
+  let phase = '', phaseHash, failure
+  function show(hash,state,reason) {
+    phaseHash=hash
+    phase=state
+    failure=reason
+  }
+  async function install(info) {
+    const {file,hash,state}=info
+    const newer=state==='newer'
+    if(newer) show(hash,'checking')
+    return replaceChecked('install',file,ensureClosed,async (action,path,target)=>{
+      show(hash,'confirming')
+      if (await confirm(action,path,target) !== true) return false
+      show(hash,'installing')
+      return true
+    },newer?hash:undefined)
+  }
   return {
     async status() {
       try {
         const result = await observe()
-        if (['ready','upgrade'].includes(result.state) && phase) result.state = phase
+        if (result.state==='newer') result.newer=true
+        if (['ready','upgrade','newer'].includes(result.state) && result.hash===phaseHash && phase) {
+          result.state=phase
+          if(failure) result.reason=failure
+        }
         return result
       } catch { return {state:'unreadable'} }
     },
@@ -212,63 +287,68 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
       busy = true
       let current
       try {
-        const {state,file,hash,hasBackup} = await observe()
+        const info=await observe()
+        const {state,hash,hasBackup} = info
         current=hash
-        if (hash!==waiting && hash!==settled) phase=''
+        if (hash!==phaseHash) show(hash,'')
         if (state==='installed') {
           settled=waiting=undefined
           return true
         }
         if (hash && hash===settled) return true
-        if (!['ready','upgrade'].includes(state)) return true
+        if (!['ready','upgrade','newer'].includes(state)) return true
         // If Kettu reopened during preparation we already have our backup.
         // Another plugin instance may have restored this build. If the exact
         // backup is still there, require manual reconnection in that case.
-        if (state === 'ready' && hash!==waiting && hasBackup) return true
-        const installed=await replaceArchive('install',file,ensureClosed,async (action,path,target)=>{
-          phase = 'confirming'
-          if (await confirm(action,path,target) !== true) return false
-          phase = 'installing'
-          return true
-        })
-        phase = ''
+        if (hasBackup && (state==='newer' || (state==='ready' && hash!==waiting))) return true
+        const installed=await install(info)
+        show(hash,!installed && state==='newer'?'declined':'')
         await observe()
         // Do not ask again for the same build, including after cancellation.
         settled=installed?undefined:hash
         waiting=undefined
         return true
       } catch (error) {
-        if (error.code === 'KETTU_RUNNING') {
+        // A new build may wait for exit only *before* the one-use prompt.
+        if (error.code === 'KETTU_RUNNING' && (phase!=='installing' || identify(current))) {
           waiting=current
-          phase = 'waiting'
+          show(current,'waiting')
           return false
         }
         settled=current
-        phase = 'blocked'
+        waiting=undefined
+        if(error.code==='INCOMPATIBLE') show(current,'unsupported',error.message)
+        else show(current,'blocked')
         return true
       } finally { busy = false }
-    },
-    async tryCompatibility(hash) {
-      if(busy) throw Error('正在处理，请等待完成后重新尝试。')
-      busy=true
-      try {
-        const info=await detect(root)
-        if(info.state!=='unsupported' || !info.canTry || !hash || info.hash!==hash)
-          throw Error('当前构建不适用或已变化，请刷新后重新确认。')
-        const ok=await replaceChecked('install',info.file,ensureClosed,confirm,hash)
-        return ok?'已按本次授权接入。请重新打开 Kettu，若运行异常请退出并点击「移除」。':'已取消本次尝试，未修改 Kettu。'
-      } finally { busy=false }
     },
     async change(action) {
       if (busy) throw Error('正在处理，请在本机确认或等待完成。')
       busy = true
       try {
-        const {state,file,reason} = await detect(root)
+        const info=await detect(root)
+        const {state,file,reason,hash} = info
         if (reason) throw Error(reason)
-        if (!file || !((action==='install' && ['ready','upgrade'].includes(state)) ||
+        if (!file || !((action==='install' && ['ready','upgrade','newer'].includes(state)) ||
           (action==='restore' && ['installed','upgrade'].includes(state))))
           throw Error('当前版本或接入状态不支持此操作，请刷新。')
-        if (!await replaceArchive(action,file,ensureClosed,confirm)) return '已取消，未修改 Kettu。'
+        if(action==='install') {
+          settled=hash
+          waiting=undefined
+          try {
+            if(!await install(info)) {
+              show(hash,state==='newer'?'declined':'')
+              return '已取消，未修改 Kettu。'
+            }
+          } catch(error) {
+            if(error.code==='INCOMPATIBLE') {
+              show(hash,'unsupported',error.message)
+              return error.message
+            }
+            show(hash,'blocked')
+            throw error
+          }
+        } else if(!await replaceArchive(action,file,ensureClosed,confirm)) return '已取消，未修改 Kettu。'
         if(action==='restore') lastInstalled=undefined
         settled=waiting=undefined
         phase = ''

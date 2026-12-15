@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { archive, prepare, sha } from '../adapter/archive.mjs'
+import { archive, prepare, sha, isNewerRelease } from '../adapter/archive.mjs'
 import { discover } from '../adapter/structure.mjs'
 import { manager, replaceArchive } from '../adapter/manage.mjs'
 
@@ -107,7 +107,13 @@ test('ambiguous, missing, incompatible or altered modules never produce an archi
   assert.throws(()=>prepare(corrupt))
 })
 
-test('unknown versions and same-version repacks block automatic, manual and CLI writes',
+test('only stable releases strictly above the verified range qualify for automatic checks',()=>{
+  for(const version of ['0.1.74','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
+  for(const version of ['0.1.73','0.1.72','0.1.9','0.1.074','0.1.74-beta.1','1.2.3-dev',undefined,'bad'])
+    assert.equal(isNewerRelease(version),false)
+})
+
+test('incompatible structures and same-version repacks block automatic, manual and CLI writes',
   {skip:process.platform!=='win32'},async t=>{
     const dir=await mkdtemp(join(tmpdir(),'magpie-update-'))
     t.after(()=>rm(dir,{recursive:true,force:true}))
@@ -117,16 +123,18 @@ test('unknown versions and same-version repacks block automatic, manual and CLI 
     let prompts=0
     const yes=async()=>{prompts++;return true}
     const app=manager(dir,yes,async()=>{})
-    for(const version of ['1.23.456','0.1.68','0.1.69','0.1.70','0.1.71']) {
+    for(const version of ['1.23.456','0.1.73','0.1.74-beta','0.1.68','0.1.69','0.1.70','0.1.71']) {
       const raw=pack(fixture(version))
       await writeFile(file,raw)
       const state=await app.status()
-      assert.equal(state.state,'unsupported')
+      const newer=version==='1.23.456'
+      assert.equal(state.state,newer?'newer':'unsupported')
       assert.equal(state.version,version)
-      assert.ok(state.reason.includes(sha(raw).slice(0,16)))
+      if(!newer) assert.ok(state.reason.includes(sha(raw).slice(0,16)))
       assert.equal(await app.firstRun(),true)
       for(const action of ['install','restore']) {
-        await assert.rejects(app.change(action),/暂不支持 Kettu/)
+        if(newer && action==='install') assert.match(await app.change(action),/未通过/)
+        else await assert.rejects(app.change(action),/暂不支持 Kettu|不支持此操作/)
         await assert.rejects(replaceArchive(action,file,async()=>{},yes),/暂不支持 Kettu/)
       }
       assert.equal(prompts,0)

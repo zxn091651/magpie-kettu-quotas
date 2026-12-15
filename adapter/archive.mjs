@@ -65,6 +65,15 @@ export function identify(hash) {
   return builds.find(b=>b.original===hash || b.adapted===hash || b.previous.includes(hash))
 }
 
+// Only a strictly newer stable release may be considered for preflight.
+// Numeric components are limited to five digits by the manifest parser.
+function releaseNumber(version) {
+  if(typeof version!=='string' || !/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(version)) return -1
+  return version.split('.').reduce((n,part)=>n*100000+Number(part),0)
+}
+const latestVerified=Math.max(...builds.map(b=>releaseNumber(b.version)))
+export const isNewerRelease=version=>releaseNumber(version)>latestVerified
+
 function splice(text,edits) {
   for (const [from,to,value] of edits.sort((a,b)=>b[0]-a[0]))
     text=text.slice(0,from)+value+text.slice(to)
@@ -152,15 +161,15 @@ function sources(input,length) {
   return modules
 }
 
-// The manifest is used only for diagnostics. Never accept a version string alone.
+// A version string can trigger a read-only check, never authorize a write.
 export function unsupportedBuild(buf,hash) {
-  let version,canTry=false
+  let version,hasMarker=false
   try {
     const input=archive(buf)
     version=manifest(input).version
-    canTry=!Object.hasOwn(input.tree,'magpieQuotaSource')
+    hasMarker=Object.hasOwn(input.tree,'magpieQuotaSource')
   } catch {}
-  return {version,hash,canTry,reason:'暂不支持 Kettu '+(version||'未知版本')+'（SHA-256 '+hash.slice(0,16)+'…）。已停止自动接入，未修改文件。'}
+  return {version,hash,hasMarker,reason:'暂不支持 Kettu '+(version||'未知版本')+'（SHA-256 '+hash.slice(0,16)+'…）。已停止自动接入，未修改文件。'}
 }
 
 export function prepare(buf) {
@@ -174,7 +183,7 @@ export function prepare(buf) {
 // Pure in-memory preflight. Normal installs, CLI and upgrades always use prepare.
 export function prepareTrial(buf) {
   const original=sha(buf)
-  if(identify(original)) throw Error('已识别的构建不能使用单次兼容。')
+  if(identify(original)) throw Error('已识别的构建请使用已验证的接入方式。')
   return assemble(buf,{original,experimental:true,previous:[]})
 }
 

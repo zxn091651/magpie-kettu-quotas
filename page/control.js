@@ -415,26 +415,27 @@ function draw(next) {
   const prefs=data.prefs, link=data.adapter, connected=link.state==='installed'
   const size=data.cards?.length || 0
   const links={
-    waiting:'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
-    confirming:'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.11',
+    newer:'检测到 Kettu '+link.version+(link.hasBackup?' · 已还原，自动接入已暂停':' · 高于已验证版本，需检查兼容性'),
+    checking:'正在检查 Kettu '+link.version+' 的兼容性 · 尚未修改文件',
+    declined:'未授权接入 Kettu '+link.version+' · 已取消或超时，未修改文件',
+    waiting:link.newer?'检测到新版 Kettu '+link.version+' · 从托盘退出后自动检查兼容性':'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
+    confirming:link.newer?'Kettu '+link.version+' 结构检查通过 · 请在 Windows 中选择是否允许本次接入':'等待本机确认 · 选择「是」才会修改 Kettu',
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.12',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
-    ready:'未接入 · 已识别 Kettu '+link.version,installed:'已接入 Kettu '+link.version+(link.experimental?'（单次兼容 · 保留备份可移除）':'')+' · 在「用量 → 套餐限额」查看',
+    ready:'未接入 · 已识别 Kettu '+link.version,
+    installed:'已接入 Kettu '+link.version+(link.experimental?'（兼容接入）':' · 在「用量 → 套餐限额」查看'),
     missing:'未找到 Kettu，请检查安装目录',multiple:'发现多个 Kettu，请在插件选项指定 kettuDir',
     unsupported:link.reason || '暂不支持此平台，已停止接入',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
   }
   el('connection').textContent=links[link.state] || '暂时无法检测'
   el('connection').className=connected?'green':''
-  const trial=link.state==='unsupported' && link.canTry===true && /^[a-f0-9]{64}$/.test(link.hash)
-  el('trialBox').hidden=!trial
-  el('tryBuild').disabled=!trial
-  el('reconnect').textContent=link.previousVersion?
+  el('reconnect').textContent=connected && link.experimental?'兼容接入无法保证所有功能正常':link.previousVersion?
     '检测到 Kettu 资源已更换（'+link.previousVersion+' → '+link.version+'）。重新接入前，额度和图表暂时使用 Kettu 原生数据。':
     link.state==='waiting'?'已识别 Kettu '+link.version+'。更新会替换接入文件，请保持 Magpie 运行，确认接入后再打开 Kettu。':''
   el('location').textContent=link.file || '未定位到本机资源文件'
-  el('install').disabled=!connected && !['ready','upgrade','blocked'].includes(link.state)
-  el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
+  el('install').disabled=!connected && !['ready','upgrade','blocked','newer','declined'].includes(link.state)
+  el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='checking'?'正在检查':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
   el('restore').disabled=!connected && link.state!=='upgrade'
   cacheControls()
   el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+(supportsDeviceUsage(link)?'远程汇总随桌面 Kettu 在线更新，手机在请求时读取最新数据。':'旧版 Kettu 仍按原周期读取。')
@@ -500,11 +501,7 @@ async function sync(path,patch) {
   const headers={'X-UI-Token':uiToken}
   if(adapting) {
     headers['X-Action-Confirm']='local-dialog'
-    if(path==='adapter/try') {
-      headers['X-Trial-Hash']=data.adapter.hash
-      headers['X-Trial-Consent']='once'
-      notify('正在检查当前构建。检查通过后，请在 Windows 确认是否仅尝试本次接入。')
-    } else notify('请在本机 Windows 确认窗口中操作。确认前，请从托盘退出 Kettu。')
+    notify('请在本机 Windows 确认窗口中操作。确认前，请从托盘退出 Kettu。')
   } else if(path!=='status') notify('')
   if(path!=='status') el('refresh').disabled=true
   if(path!=='status' && data) document.querySelector('main').inert=true
@@ -574,7 +571,6 @@ el('quick').onclick=e=>{
 }
 el('install').onclick=()=>sync(data.adapter.state==='installed'?'refresh':'adapter/install')
 el('restore').onclick=()=>sync('adapter/restore')
-el('tryBuild').onclick=()=>{if(data?.adapter?.canTry) sync('adapter/try')}
 el('refresh').onclick=()=>reload?location.reload():sync('refresh')
 sync('status')
 function poll(){
