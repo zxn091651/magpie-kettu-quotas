@@ -143,11 +143,28 @@ try {
       newer?part(host,recent?'var Ut=2e3,Wt=':'var Ht=2e3,Ut=',recent?'var Jt=3e4':'var qt=3e4')+part(host,'async function Tn(e,t)','async function kn(e)'):
       part(host,'var Bt=2e3,Vt=','var Gt=3e4')+part(host,'async function Sn(e,t)','async function En(e)')
     const refresh=runInNewContext(core+host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')+(v75?';Pn':v73?';Nn':v71?';kn':newer?';En':';Cn'),context)
+    let nav,navFilter=null,navHosts=[null]
+    if(v76) {
+      context.C={getState:()=>({hostFilter:navFilter})}
+      context.Sn=()=>navHosts
+      context.T=()=>start
+      context.E=(at,d)=>new Date(at).setHours(24*d)
+      nav=runInNewContext('var Un=new Map();'+part(host,'function qn(e,t,n)','function Jn(e=null)')+
+        ';({qn,Un,refresh:magpieRefreshToday})',context)
+      nav.Un.set('',{day:start,total:{total:50,cost:0.01}})
+      nav.qn([null],[null],start)
+    }
     for(const [mode,expected] of [['native',50],['smart',150],['magpie',200]]) {
       await writeFile(preferences,JSON.stringify({usage:true,chartMode:mode}))
       await writeFile(usagePath,JSON.stringify({...usage,mode,version:mode==='smart'?2:1,buckets:mode==='smart'?[bucket]:usage.buckets}))
       await refresh()
       assert.equal(state.error,null)
+      if(v76) {
+        await nav.refresh()
+        const rows=state.page.summary.days
+        assert.equal(state.today,rows.reduce((n,r)=>n+r.input+r.output+r.reasoning+r.cacheRead+r.cacheWrite,0))
+        assert.ok(Math.abs(state.todayCost-rows.reduce((n,r)=>n+r.cost,0))<1e-9)
+      }
       const ui=renderPanel(state.page)
       const fallback=next?'未识别客户端':'Magpie'
       if(mode!=='native') assert.ok(ui.foot.includes(fallback))
@@ -189,6 +206,13 @@ try {
       assert.equal(state.page.summary[key].reduce((n,r)=>n+r.input,0),100,key)
     }
     assert.equal(native.days[0].input,50)
+    if(v76) {
+      await nav.refresh()
+      assert.equal(state.today,1110)
+      assert.equal(state.todayCost,state.page.summary.days[0].cost)
+      await nav.refresh({...v2,buckets:[...v2.buckets,{...bucket,q:bucket.q-1,input:9999}]})
+      assert.equal(state.today,1110)
+    }
     if(next) {
       assert.equal(state.page.summary.projects[0].project,'test')
       await writeFile(usagePath,JSON.stringify({...v2,buckets:[{...v2.buckets[0],projectKey:'/untrusted'}]}))
@@ -198,6 +222,10 @@ try {
     await writeFile(usagePath,JSON.stringify(v2))
     await refresh()
     assert.equal(state.page.summary,native)
+    if(v76) {
+      await nav.refresh()
+      assert.equal(state.today,50)
+    }
     await writeFile(usagePath,JSON.stringify({...v2,version:1}))
     assert.equal(await readUsage(),null)
     await writeFile(preferences,JSON.stringify({usage:true,chartMode:'magpie'}))
@@ -458,6 +486,37 @@ try {
       hosts=[null]
       state.hostFilter='this-computer'
       assert.deepEqual(await modelTotals(),mode==='smart'?{native:50}:{})
+      if(v76) {
+        // Keep the page local while navigating with a different global selector.
+        navHosts=[null,remote]
+        navFilter=null
+        await nav.refresh()
+        assert.equal(state.today,mode==='smart'?39780:39730)
+        navHosts=[remote]
+        navFilter=remote
+        await nav.refresh()
+        assert.equal(state.today,39730)
+        navHosts=[null]
+        navFilter='this-computer'
+        await nav.refresh()
+        assert.equal(state.today,mode==='smart'?50:0)
+        navFilter=null
+      }
+    }
+    if(v76) {
+      let resolve
+      const request=context.transport
+      const slow=new Promise(r=>{resolve=r})
+      context.transport=()=>slow
+      const delayed=nav.refresh(usage)
+      await new Promise(r=>setTimeout(r,10))
+      await nav.refresh(null)
+      resolve(native)
+      await delayed
+      assert.equal(state.today,50)
+      assert.equal(state.todayCost,0.01)
+      context.transport=request
+      console.log('Sidebar OK: native, smart, gateway, independent host filters, overlap, cost and stale refresh')
     }
     console.log('Paired IP fallback OK: two distinct background sessions, 39730 gateway tokens, native surplus retained')
     if(next) {
@@ -468,6 +527,7 @@ try {
       const nativeMerge=context.U
       Object.assign(context,{p:{getState:()=>[null,remote]},h:x=>x,m:x=>x,U:false,G:null,
         Event,Y:()=>draws++,transport:async(h,op,query)=>{
+          if(v76 && h===null) return native
           assert.equal(h,remote)
           assert.equal(op,'usage.summary')
           reads++
@@ -480,6 +540,10 @@ try {
         }})
       if(v71) Object.assign(context,{h:context.p,g:x=>x,_:x=>x})
       if(v73) Object.assign(context,{U:nativeMerge,y:context.p,b:x=>x,x:x=>x,G:()=>true,K:false,En:null,X:()=>draws++})
+      if(v76) {
+        navHosts=[null,remote]
+        nav.qn(navHosts,navHosts,start)
+      }
       context.window.dispatchEvent=()=>{}
       context.window.kettu.magpieRevision=async()=>[stamp,'1']
       const tick=runInNewContext('magpieTick',context)
@@ -490,6 +554,10 @@ try {
       assert.equal(draws,0)
       assert.equal(state.hostFilter,'this-computer')
       assert.equal(batch.ranges.length,count)
+      if(v76) {
+        for(let i=0;i<100 && state.today!==39730;i++) await new Promise(r=>setTimeout(r,10))
+        assert.equal(state.today,39730)
+      }
       await context.commitPreview({},batch)
       const ranges=JSON.parse(await readFile(join(folder,'remote-usage.json'),'utf8')).ranges
       assert.deepEqual(ranges.map(r=>Math.round((r.to-r.from)/86400000)),v76?[1,7,30,90,1]:[1,7,30,90])

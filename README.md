@@ -1,4 +1,4 @@
-# Magpie · Kettu用量额度同步 0.5.17
+# Magpie · Kettu用量额度同步 0.5.18
 
 在 Magpie 中选择数据源，Kettu 桌面端在原有图表中显示额度和用量。
 
@@ -14,6 +14,7 @@
 | Android 补充匹配到的本机和远端项目目录名 | 0.1.69–0.1.76 |
 | Android 顶部今日 Token 与下方今日总量同步 | 0.1.71–0.1.76 |
 | 桌面套餐限额浮窗、桌面与 Android 聊天栏额度 | 0.1.75–0.1.76 |
+| 桌面侧栏「用量」今日 Token 和费用跟随图表数据源 | 0.1.76 |
 
 **新版自动检查兼容性**　检测到高于上表范围的正式版时，保持 Magpie 运行，保存工作并从托盘完全退出 Kettu。插件会自动检查兼容性，无需在插件页另点按钮。检查通过后，Windows 会询问是否仅允许这次兼容接入。若已显示「已接入」，无需重复操作。
 
@@ -67,6 +68,8 @@
 
 ## 侧栏和会话额度
 
+Windows Kettu 0.1.76 升级至本版后需重新接入。侧栏「用量」按全局电脑范围显示今天的 Token 或估算费用，沿用用量页的数据源和去重规则。对比时在用量页选择今天、相同电脑范围和全部智能体，并清除项目及模型筛选。用量页单独切换日期或电脑不会改变侧栏范围。快照过期或数据无法核对时，侧栏回退到 Kettu 原生读数。
+
 Windows Kettu 0.1.75 从旧版插件升级后需要重新接入。侧栏的「套餐限额」浮窗在包含本机的视图中补充 Magpie 卡片，沿用原生的已用、剩余切换和账号去重规则。聊天栏保留上下文百分比，套餐额度单独显示，遵循 Kettu 的额度指示器显示设置。
 
 默认 Claude Code、Codex 接入本机 Magpie 时，插件在没有有效原生额度的情况下补入对应账号的窗口。需有唯一账号或唯一最近使用的账号，且其独立卡片可见。账号不符、附加配置、仅有多账号汇总或无法确定来源时，聊天栏保留原生显示。桌面还会核对会话选择的服务商，快照仅保存本地比对值。切换模型后由 Kettu 选择适用窗口。
@@ -118,7 +121,7 @@ Android 需开启「同步套餐额度」。手机按智能体读取额度，无
 
 **Windows integration notice**　This unofficial plugin recognizes verified Windows Kettu hashes. Newer stable releases get an automatic read-only compatibility check. If it passes, a dedicated Windows prompt asks for permission to adapt that build once. It defaults to denial and never saves approval. Unknown same-version repacks, older versions and prereleases are skipped. Both paths require Kettu to be closed and explicit local confirmation before the plugin can back up and modify the matching `resources/app.asar`, including the device session module. Desktop comparisons read local usage and summaries from online paired computers. Both Android sync options are off by default and reset once when upgrading from 0.5.2 or earlier. Users must opt in separately to share quota cards or whole-gateway usage summaries with all paired Kettu App (Android) clients. Usage includes remote and unattributed calls. On Windows Kettu 0.1.69–0.1.76 the same usage option also shares matched local and remote project folder names, including for users who already enabled usage sync. Email addresses are masked but aliases may remain visible. To restore the backup, quit Kettu and choose **还原kettu原生用量页** on the plugin page before uninstalling.
 
-1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.17」。
+1. 在 Magpie 插件管理中停用旧条目，避免端口冲突。将修复版 ZIP 解压到单独目录，在「插件 → 添加插件」中选择含 `package.json` 的本地目录。启用后确认页面显示「v0.5.18」。
 2. 已显示「已接入」时无需重启。需要接入时，请保存工作并从系统托盘完全退出一次，保持 Magpie 运行。插件每 5 秒检查一次，不会强制关闭 Kettu。
 3. 核对 Windows 弹窗中的版本和安装路径，决定是否允许本次修改。取消后本次运行不会自动再次询问，可在插件页手动接入。在 Magpie 的「Magpie · Kettu用量额度同步」看到 **已接入** 后打开 Kettu，进入「用量 → 套餐限额」，选择「剩余」。
 

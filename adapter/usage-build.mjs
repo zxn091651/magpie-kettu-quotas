@@ -306,6 +306,22 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       hooks=replace(hooks,'&& V().length',v75?'&& xn().length':'&& bn().length')
       hooks=replace(hooks,'      Y()','      X()')
     }
+    if(v76) {
+      const nav='W.setState({today:r.length>0?r.reduce((e,t)=>e+t.total,0):null,todayCost:r.length>0?r.map(e=>e.cost).reduce(Jt):null})'
+      if(!host.includes('function Sn(){return x(b(y.getState()),C.getState().hostFilter)}') ||
+         !host.includes('async function Gn(){let e=++Wn,t=T(Date.now()),n=Sn(),r=n.filter(G)') ||
+         !host.includes('async function Kn(e,t){try{let n=await M(e,`usage.total`,{from:t,to:E(t,1)})'))
+        throw Error('无法确认侧栏的电脑范围或今日用量接口')
+      host=replace(host,nav,nav.replace('W.setState','magpieNativeToday'))
+      hooks=replace(hooks,'magpieContext(hosts,filters,background)','magpieContext(hosts,filters,background,sidebar)')
+      hooks=replace(hooks,'const selection=background?null:W.getState().hostFilter??null',
+        'const selection=sidebar!==undefined?sidebar:background?null:W.getState().hostFilter??null')
+      hooks=replace(hooks,'magpieQuery(snapshot,hosts,query)','magpieQuery(snapshot,hosts,query,sidebar=false)')
+      hooks=replace(hooks,"await M(h,'usage.summary',query)","await (sidebar?magpieDayRead(snapshot,h,query):M(h,'usage.summary',query))")
+      hooks=replace(hooks,"await M(host,'usage.summary',query)","await magpieDayRead(snapshot,host,query)")
+      hooks=replace(hooks,'void magpieQueue(snapshot,hosts)','void magpieQueue(snapshot,hosts)\n        void magpieRefreshToday(snapshot)')
+      hooks=source('./sidebar.mjs')+'\n'+hooks
+    }
     // Keep Android usage separate from the existing quota permission. Both
     // the saved preference and a fresh chart must grant access.
     const mobileReader=replace(replace(replace(reader,'return s\n',
