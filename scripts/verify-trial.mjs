@@ -28,7 +28,7 @@ const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=['0.1.75','0.1.76'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
+const anchor=['0.1.75','0.1.76','0.1.77'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
 const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y)\.getState/,'w.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const drift=mutate('package.json',verified.version,trialVersion,broken)
