@@ -19,7 +19,8 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v76=version==='0.1.76'
+  const v77=version==='0.1.77'
+  const v76=v77||version==='0.1.76'
   const v75=v76||version==='0.1.75'
   const v73=v75||version==='0.1.74'||version==='0.1.73'
   const v71=version==='0.1.71'||version==='0.1.72'
@@ -53,19 +54,22 @@ try {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
     const shared=patched.bytes(paths.plans).toString()
-    const labels=patched.bytes(v76?'out/renderer/assets/Coffee01Icon-lHx3ob1Q.js':v75?'out/renderer/assets/Coffee01Icon-DjQqAx0a.js':v73?'out/renderer/assets/Coffee01Icon-CAM5LAtP.js':version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
+    const labels=patched.bytes(v77?'out/renderer/assets/Coffee01Icon-Brme-eBL.js':v76?'out/renderer/assets/Coffee01Icon-lHx3ob1Q.js':v75?'out/renderer/assets/Coffee01Icon-DjQqAx0a.js':v73?'out/renderer/assets/Coffee01Icon-CAM5LAtP.js':version==='0.1.72'?'out/renderer/assets/Coffee01Icon-BbrXIx-I.js':v71?'out/renderer/assets/Coffee01Icon-UZyvv-BU.js':recent?'out/renderer/assets/Coffee01Icon-D6t1UkmM.js':newer?'out/renderer/assets/Coffee01Icon-CfDYc0KU.js':next?'out/renderer/assets/Coffee01Icon-BwufZIa_.js':'out/renderer/assets/Coffee01Icon-C7r0moaR.js').toString()
     function part(text,start,end) {
       const i=text.indexOf(start), j=text.indexOf(end,i)
       assert.ok(i>=0 && j>i,start)
       return text.slice(i,j)
     }
     // Reproduce the exact Intl.ListFormat failure with the original footer.
-    const agents=patched.bytes(v76?'out/renderer/assets/agents-BemLacYg.js':v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const agents=patched.bytes(v77?'out/renderer/assets/agents-BW-_IviV.js':v76?'out/renderer/assets/agents-BemLacYg.js':v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
     const lookup=runInNewContext(part(agents,v75?'function ie(e,n=null)':'function re(e,n=null)','function Q(e,t)')+(v75?';ie':';re'),{
-      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[v75?'u':recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
+      k:()=>({byId:{}}),S:{getState:()=>({})},t:e=>e,[v77?'l':v75?'u':recent?'ee':newer?'l':'c']:{getState:()=>({settings:{addedAgents:[]}})},r:()=>false})
     function panelHarness(page) {
       const jsx=(tag,props)=>({tag,props})
-      const panel=v75?part(page,'function wn(e)','function Tn(')+
+      const panel=v77?part(page,'function Tn(e)','function En(')+
+        part(page,'function Jr({page:e})','function Yr(')+
+        part(page,'function Ti({page:e','P(a,`Alert02Icon`')+';({footer:Ti,filter:Jr})':
+        v75?part(page,'function wn(e)','function Tn(')+
         part(page,'function Kr({page:e})','function qr(')+
         part(page,'function fi({page:e','L(a,`Alert02Icon`')+';({footer:fi,filter:Kr})':
         part(page,'function Cn(e)','function wn(')+
@@ -79,7 +83,8 @@ try {
         X:'icon',d:'i',J:fn=>fn({filters:{agent:'all'}}),Ur:'menu',Ut:'agentMark',x:'filter',
         ...(recent?{J:()=>({t:(key,vars)=>vars?.agents??key,i18n:{language:'zh-CN'}}),tt:{getState:()=>({})},
           _t:()=>[],it:lookup,X:fn=>fn({filters:{agent:'all'}}),C:'icon',m:'i'}:{}),
-        ...(v75?{dt:()=>[],ot:lookup,Wr:'menu',di:()=>'',J:fn=>fn({filters:{agent:'all'}})}:{})})
+        ...(v75?{dt:()=>[],ot:lookup,Wr:'menu',di:()=>'',J:fn=>fn({filters:{agent:'all'}})}:{}),
+        ...(v77?{Zt:()=>'en-US',Ci:()=>'',wi:()=>'',Kr:'menu',O:'icon',v:'icon'}:{})})
       return page=>({foot:ui.footer({page,agent:'all',unpriced:0}).props.children[2].props.children,
         choices:ui.filter({page})?.props.choices})
     }
@@ -87,7 +92,7 @@ try {
     assert.throws(()=>panelHarness(originalPage)({summary:{sources:{Magpie:'log'}}}),/not a string|undefined|non String/)
     const patchedPage=patched.bytes(paths.usage).toString()
     assert.doesNotMatch(patchedPage,/MagpieUsageBar|magpieMode|magpieTick/)
-    const header=page=>v75?part(page,'function Ur(','function Wr('):part(page,'function Hr(','function Ur(')
+    const header=page=>v77?part(page,'function Gr({page:e','function Kr('):v75?part(page,'function Ur(','function Wr('):part(page,'function Hr(','function Ur(')
     assert.equal(header(patchedPage),header(originalPage))
     const renderPanel=panelHarness(patchedPage)
     // Execute the patched store's actual day/hour/range refresh with a tiny fake IPC transport.
@@ -137,6 +142,9 @@ try {
       j:(...args)=>context.transport(...args),O:e=>String(e)})
     if(v75) Object.assign(context,{Tn:new Map(),En:null,Dn:null,xn:()=>hosts,wn:()=>'',A:()=>0,N:()=>range,
       oe:()=>range,ne:()=>({kind:'sameTime',range}),re:()=>true,ae:()=>bounds,M:(...args)=>context.transport(...args)})
+    if(v77) Object.assign(context,{O:()=>start,A:(at,d)=>new Date(at).setHours(24*d),T:()=>0,re:()=>0,M:()=>range,
+      se:()=>range,ee:()=>({kind:'sameTime',range}),oe:()=>bounds,ae:()=>true,ne:()=>bounds,
+      te:()=>[{from:start,offset:0}],j:e=>String(e),k:(...args)=>context.transport(...args)})
     const core=v75?part(host,'var Kt=2e3,qt=','var Zt=3e4')+part(host,'async function Nn(e,t)','async function Ln(e)'):
       v73?part(host,'var Kt=2e3,qt=','var Zt=3e4')+part(host,'async function Mn(e,t)','async function In(e)'):
       v71?part(host,'var Gt=2e3,Kt=','var Xt=3e4')+part(host,'async function On(e,t)','async function Mn(e)'):
@@ -147,8 +155,10 @@ try {
     if(v76) {
       context.C={getState:()=>({hostFilter:navFilter})}
       context.Sn=()=>navHosts
-      context.T=()=>start
-      context.E=(at,d)=>new Date(at).setHours(24*d)
+      if(!v77) {
+        context.T=()=>start
+        context.E=(at,d)=>new Date(at).setHours(24*d)
+      }
       nav=runInNewContext('var Un=new Map();'+part(host,'function qn(e,t,n)','function Jn(e=null)')+
         ';({qn,Un,refresh:magpieRefreshToday})',context)
       nav.Un.set('',{day:start,total:{total:50,cost:0.01}})
@@ -241,10 +251,10 @@ try {
     // Use the actual renderer store and query code. Only the host transport
     // and the session cache contents are fixtures.
     const sessions=patched.bytes('out/renderer/assets/'+modern.sessions).toString()
-    assert.ok(v76 ? sessions.includes('Y as Q') && sessions.includes('var Y=L()((e,t)=>({byId:') : version==='0.1.72'||v73 ? sessions.includes('X as Q') && sessions.includes('X=te()((e,t)=>({byId:') : sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
+    assert.ok(v77 ? sessions.includes('Y as Q') && sessions.includes('var Y=ce()((e,t)=>{let n=()=>{if(Lt.size===0)return;') : v76 ? sessions.includes('Y as Q') && sessions.includes('var Y=L()((e,t)=>({byId:') : version==='0.1.72'||v73 ? sessions.includes('X as Q') && sessions.includes('X=te()((e,t)=>({byId:') : sessions.includes(recent?'Y as Q':'Y as X') && sessions.includes(recent?'var Y=b()((e,t)=>({byId:':'var Y=x()((e,t)=>({byId:'))
     const tray=patched.bytes('out/renderer/assets/'+modern.tray).toString()
-    assert.ok(tray.includes(v73?'x as mr':recent?'x as ar':newer?'x as or':'x as rr'))
-    context.magpieHostOf=runInNewContext(part(tray,v73?'var on=`kettu-host:`':v71?'var rn=`kettu-host:`':recent?'var en=`kettu-host:`':next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',v73?'function cn(e)':v71?'function on(e)':recent?'function nn(e)':next?'function tn(e)':'function en(e)')+';x')
+    assert.ok(tray.includes(v77?'x as gr':v73?'x as mr':recent?'x as ar':newer?'x as or':'x as rr'))
+    context.magpieHostOf=runInNewContext(part(tray,v77?'var dn=`kettu-host:`':v73?'var on=`kettu-host:`':v71?'var rn=`kettu-host:`':recent?'var en=`kettu-host:`':next?'var $t=`kettu-host:`':'var Qt=`kettu-host:`',v77?'function pn(e)':v73?'function cn(e)':v71?'function on(e)':recent?'function nn(e)':next?'function tn(e)':'function en(e)')+';x')
     const remote='a'.repeat(32)
     const entries={a:{projectPath:'kettu-host:'+remote+':/example',agentId:'codex',acpSessionId:'remote-session'}}
     context.magpieSessionStore={getState:()=>({byId:entries})}
@@ -338,17 +348,17 @@ try {
     remoteReply=null
     await expectTotal(175) // failed remote must not consume the local gateway copy
     if(v73) {
-      const hostList=patched.bytes(v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
+      const hostList=patched.bytes(v77?'out/renderer/assets/hosts-DJvtxQmO.js':v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
       const ast=(await import('../adapter/structure.mjs')).syntax(hostList,true)
       const get=name=>{
         const fn=ast.body.find(n=>n.type==='FunctionDeclaration' && n.id.name===name)
         assert.ok(fn,name)
         return hostList.slice(fn.start,fn.end)
       }
-      const picker=runInNewContext(['W','E','H'].map(get).join('\n')+';H')
+      const picker=runInNewContext((v77?['T','Xe','W']:['W','E','H']).map(get).join('\n')+(v77?';W':';H'))
       const peer={id:remote,connection:{state:'offline'}}
       const selectors=runInNewContext((v75?part(host,'function xn(){return x(b(','function Sn()'):part(host,'function bn(){return x(b(','function xn()'))+
-        part(host,'function G(e){return e===null||b(',v75?'var Tn=new je':'var wn=new Me')+(v75?';({xn,G})':';({bn,G})'),
+        part(host,'function G(e){return e===null||b(',v77?'var Tn=new Me':v75?'var Tn=new je':'var wn=new Me')+(v75?';({xn,G})':';({bn,G})'),
         {x:picker,b:x=>x,y:{getState:()=>[peer]},W:context.W})
       Object.assign(context,selectors)
       remoteReply=reply(120)
@@ -582,7 +592,14 @@ try {
     await refresh()
     assert.equal(state.page.summary,native)
     console.log('Usage preview OK: native, smart, gateway, prices, time bins, remote and expiry')
-    if(v73) {
+    if(v77) {
+      assert.ok(shared.includes('export { Kc as magpieNativeRings }'))
+      const scope=runInNewContext(part(labels,'var QC=` · `','function iw(')+
+        part(labels,'function pw(','function mw(')+';({ee:$,l:pw})')
+      plans=runInNewContext(part(shared,'function Mc(','var Nc=')+
+        part(shared,'var Hc=6e4','var $=')+part(shared,'function Zc(','function Qc(')+
+        part(shared,'var rl=7*Q','export{')+';({magpieNativeRings:Kc,n:Zc,r:al})',scope)
+    } else if(v73) {
       assert.ok(shared.includes('export { Bc as magpieNativeRings }'))
       const scope=runInNewContext(v76?part(labels,'var CC=` · `','function kC(')+
         part(labels,'function RC(','function zC(')+';({u:$,_:RC})':
@@ -626,8 +643,8 @@ try {
     plans=await import(pathToFileURL(join(dir,basename(paths.plans))))
   }
   const src=patched.bytes(paths.usage).toString()
-  const component=v75?'lr':modern?'cr':'sr'
-  const section=src.slice(src.indexOf('function '+component+'({used:e})'),src.indexOf(v75?'function ur(){':modern?'function lr(){':'function cr(){'))
+  const component=v77?'ur':v75?'lr':modern?'cr':'sr'
+  const section=src.slice(src.indexOf('function '+component+'({used:e})'),src.indexOf(v77?'function dr(){':v75?'function ur(){':modern?'function lr(){':'function cr(){'))
   const helpers=src.slice(src.indexOf('function magpieAccountKey('),src.indexOf('const __vite__mapDeps'))
   const existing={key:'original',rings:[],readAt:now}
   const render=(items,hostId,native=[existing])=>{
@@ -654,6 +671,8 @@ try {
     })
     if(v75) Object.assign(context,{lt:context._t,nt:context.i,ut:()=>null,en:context.$t,Oe:context.m,
       Ce:plans.r,_e:plans.n,ye:()=>null,Qe:context.Je,un:'switch',fr:'plan',dr:'resets'})
+    if(v77) Object.assign(context,{R:context.re,nn:context.$t,V:context.m,Se:plans.r,_e:plans.n,ye:()=>null,
+      Qe:context.Je,dr:'key',X:'icon',v:'icon',ln:'switch',pr:'plan',fr:'resets',D:'down'})
     return runInNewContext(helpers+'\n'+section+'\n'+component+'({used:{}})',context).props.children[1].props.children
   }
   const [cards,resets]=render(rows,null)
@@ -684,8 +703,8 @@ try {
     // Exercise the injected renderer helpers and the original sidebar model
     // together without starting Electron or using real accounts.
     const base='out/renderer/assets/'
-    const ui=patched.bytes(base+(v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
-    assert.ok(ui.includes(v76?'...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn)':'...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
+    const ui=patched.bytes(base+(v77?'index-DXl38wsN.js':v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
+    assert.ok(ui.includes(v77?'...magpieMeter(magpieAgent??{account:s},y,b,magpieRows,magpieNow,h,z,magpieRoute)':v76?'...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn)':'...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
     // The injected hook needs the list of hosts with their agents. Its minified
     // neighbours return a selection object, so pin the export, not just a name.
     const hostsHook=ui.match(/=useMagpiePlans\(Q,([\w$]+)\(\)/g).map(s=>s.slice(18,-2))
@@ -696,8 +715,10 @@ try {
     const windowHost=patched.bytes(base+hostModule).toString()
     const listed=windowHost.match(/export\{([^}]*)\}/)[1].split(',').map(s=>s.split(' as ')).find(([,name])=>name===imported)[0]
     assert.match(windowHost.slice(windowHost.indexOf('function '+listed+'()')).split('}function ')[0],/\.map\(\(e,n\)=>\(\{hostId:e,agents:/)
-    const model=patched.bytes(base+(v76?'model-CJSJtPdN.js':'model-DjTibvPU.js')).toString()
-    const {plan,select}=runInNewContext(model.slice(model.indexOf('var c=['),model.indexOf('export{'))+
+    const model=patched.bytes(base+(v77?'model-CXaYNtdn.js':v76?'model-CJSJtPdN.js':'model-DjTibvPU.js')).toString()
+    const {plan,select}=v77 ? runInNewContext(model.slice(model.indexOf('var l=['),model.indexOf('export{'))+
+      ';({plan:m,select:T})',{t:()=>'ok',a:items=>items.map(e=>e.item),r:()=>({scope:null}),n:()=>({poolWindows:[],exhaustedSecondary:[]}),e:(a,b)=>b,o:()=>null,s:x=>x}) :
+      runInNewContext(model.slice(model.indexOf('var c=['),model.indexOf('export{'))+
       ';({plan:p,select:w})',{n:()=>'ok',i:items=>items.map(e=>e.item),a:()=>null,r:()=>({poolWindows:[],exhaustedSecondary:[]})})
     const {useMagpiePlans,magpieMeter}=runInNewContext(ui.slice(ui.indexOf('function magpieAccountKey('))+
       ';({useMagpiePlans,magpieMeter})')
