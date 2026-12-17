@@ -5,7 +5,7 @@ import { constants } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import { join, basename, resolve } from 'node:path'
-import { identify, isNewerRelease, build, sha, unsupportedBuild, archive, prepareTrial } from './archive.mjs'
+import { identify, isNewerRelease, build, sha, unsupportedBuild, archive, prepareTrial, recognizeTrial } from './archive.mjs'
 
 const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
@@ -47,13 +47,13 @@ async function inspect(file,hash) {
   if(target.hasMarker) {
     // An embedded fingerprint alone cannot authorize a restore. Reproduce
     // the entire adapted archive from the independently hashed original.
-    const original=archive(data).tree.magpieQuotaSource
+    const {magpieQuotaSource:original,magpieQuotaFeatures:features}=archive(data).tree
     const failure={...target,reason:'无法核实兼容接入的原版备份或接入文件，已停止写入。'}
     if(typeof original!=='string' || !/^[a-f0-9]{64}$/.test(original)) return failure
     const backup=backupFor(file,{original,version:target.version,experimental:true})
     if(await missingOrHash(backup,true)!==original) return failure
     try {
-      const checked=prepareTrial(await readFile(backup)).target
+      const checked=recognizeTrial(await readFile(backup),hash,features)
       if(checked.original!==original || checked.adapted!==hash) return failure
       target=checked
     } catch { return failure }
@@ -119,6 +119,17 @@ try {
 } finally { $timer.Dispose(); $form.Dispose() }
 `
 
+const featureNames={
+  plans:'套餐卡与重置列表',sessions:'聊天栏与侧栏额度',chart:'用量图表与远程对照',
+  today:'侧栏今日用量',android:'Android 额度',androidUsage:'Android 用量与项目名',
+}
+function describe(features) {
+  if(!features) return ''
+  const names=enabled=>Object.keys(featureNames).filter(k=>features[k]===enabled).map(k=>featureNames[k]).join('、')
+  const missing=names(false)
+  return '本次接入支持'+names(true)+'。'+(missing?'以下功能保留原生显示，等待插件更新：'+missing+'。':'')
+}
+
 // A web request alone must never authorize a change to the desktop app.
 async function confirmLocally(action, file, target) {
   const newer=action==='install' && target.experimental
@@ -126,9 +137,17 @@ async function confirmLocally(action, file, target) {
     ? '将先备份并校验原版，再修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭，保留此前的选择。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。支持项目同步的构建还会发送匹配到的本机和远端项目目录名。'
     : '要移除 Magpie 额度接入并还原 Kettu 原版资源吗？'
   const note = 'Kettu '+target.version+' · '+(target.experimental?'未验证构建':'已核对原版')+' SHA-256 '+target.original.slice(0,16)+'…'
-  const question=newer?'是否允许针对这个未验证构建进行本次兼容接入？结构检查已通过，仍可能导致 Kettu 无法启动。授权不保存。接入会保留至更新或在 Magpie 中移除。':
+  const question=newer?'是否允许针对这个未验证构建进行本次兼容接入？仅接入通过结构检查的功能，仍可能导致 Kettu 无法启动。授权不保存。接入会保留至更新或在 Magpie 中移除。':
     action==='install'?'允许安装 Magpie 额度与用量图表适配吗？':'请确认还原备份。'
-  const message = [note, question, text, file, '请保持 Kettu 完全退出。'].join('\n\n')
+  const features=newer && target.features
+  const scope=features?[
+    '将先备份并校验原版，再修改 app.asar。'+describe(features),
+    features.chart && '会定期读取在线配对电脑的用量汇总。',
+    (features.android || features.androidUsage) && '将修改设备会话模块。手机同步默认关闭，保留此前选择。仅按 Magpie 中分别勾选的权限向所有已配对的 Kettu App (Android) 共享数据。',
+    features.android && '同步额度会遮挡邮箱。',
+    features.androidUsage && '同步用量包含全部网关汇总、远程和未归属调用，以及匹配到的本机和远端项目目录名。',
+  ].filter(Boolean).join(''):text
+  const message = [note, question, scope, file, '请保持 Kettu 完全退出。'].join('\n\n')
   const script = newer ? compatibilityDialog : '$w = New-Object -ComObject WScript.Shell; $w.Popup($env:MAGPIE_CONFIRM_TEXT,120,"Magpie / Kettu",4388)'
   const {stdout} = await exec(system('WindowsPowerShell','v1.0','powershell.exe'),
     ['-NoProfile','-NonInteractive','-Command',script], {
@@ -156,7 +175,7 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash) {
     const data=await readFile(file)
     if(sha(data)!==trialHash) throw Error('检查期间资源已变化。')
     try { trial=prepareTrial(data) }
-    catch { throw Object.assign(Error('Kettu '+target.version+' 未通过完整性或模块结构检查，未修改文件。请等待插件更新。'),{code:'INCOMPATIBLE'}) }
+    catch { throw Object.assign(Error('Kettu '+target.version+' 未通过完整性或模块结构检查，未修改文件。仍可在 Magpie 查看本机额度和用量，Kettu 保留原生显示，等待插件更新。'),{code:'INCOMPATIBLE'}) }
     target=trial.target
   }
   if (target.reason) throw Error(target.reason)
@@ -236,7 +255,8 @@ async function detect(root) {
   if ((backup || hash !== original) && backup !== original) return {state:'backup',file}
   const state=target.previous.includes(hash)?'upgrade':hash===original?'ready':'installed'
   return {state,file,version,hasBackup:!!backup,hash,
-    ...(target.experimental?{experimental:true,worker:target.worker}:{})}
+    ...(target.experimental?{experimental:true,worker:target.worker,
+      ...(target.features?{features:target.features,coverage:describe(target.features)}:{})}:{})}
 }
 
 export function manager(root, confirm = confirmLocally, ensureClosed = checkClosed) {
@@ -352,7 +372,9 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         if(action==='restore') lastInstalled=undefined
         settled=waiting=undefined
         phase = ''
-        return action === 'install' ? '已启用。重新打开 Kettu，进入「用量 → 套餐限额」。' : '已还原。可重新打开 Kettu。'
+        if(action==='restore') return '已还原。可重新打开 Kettu。'
+        const installed=await observe()
+        return installed.coverage?'重新打开 Kettu 后生效。'+installed.coverage:'已启用。重新打开 Kettu，进入「用量 → 套餐限额」。'
       } finally { busy = false }
     },
   }

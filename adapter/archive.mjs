@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { discover, syntax } from './structure.mjs'
-import { usageBuild, trialAssets } from './usage-build.mjs'
+import { discover, syntax, LayoutError } from './structure.mjs'
+import { usageBuild, trialAssets, trialUsage } from './usage-build.mjs'
 import { readFileSync } from 'node:fs'
 
 export const sha = buf => createHash('sha256').update(buf).digest('hex')
@@ -106,15 +106,16 @@ function changes(modules,{paths,panel,session,rings,main,preload}) {
   const mobile = readFileSync(new URL('./android.mjs',import.meta.url),'utf8')
     .replaceAll('\r\n','\n').split(/^export /m).slice(1).map(s=>s.trim())
   const helpers = [reader, ...renderer.slice(0,2), ...mobile].join('\n')
-  const header='import {magpieNativeRings} from "' + panel.ref + '";\n'+renderer.join('\n')+'\n'
   const ipc='\n'+main.handle+'("magpie:plan-quotas", 0, '+reader+');'
   const expose=preload.api+'.magpieQuotas = () => '+preload.invoke+'("magpie:plan-quotas");\n'
-  const edits={
-    [paths.remote]:splice(modules.get(paths.remote),[...session.edits,[session.at,session.at,helpers+'\n']]),
-    [paths.main]:splice(modules.get(paths.main),[[main.at,main.at,ipc]]),
-    [paths.preload]:splice(modules.get(paths.preload),[[preload.at,preload.at,expose]]),
-    [paths.plans]:modules.get(paths.plans)+'\nexport { '+rings+' as magpieNativeRings };\n',
-    [paths.usage]:header+splice(modules.get(paths.usage),[panel.edit]),
+  const edits={}
+  if(session) edits[paths.remote]=splice(modules.get(paths.remote),[...session.edits,[session.at,session.at,helpers+'\n']])
+  edits[paths.main]=splice(modules.get(paths.main),[[main.at,main.at,ipc]])
+  edits[paths.preload]=splice(modules.get(paths.preload),[[preload.at,preload.at,expose]])
+  if(panel) {
+    const header='import {magpieNativeRings} from "' + panel.ref + '";\n'+renderer.join('\n')+'\n'
+    edits[paths.plans]=modules.get(paths.plans)+'\nexport { '+rings+' as magpieNativeRings };\n'
+    edits[paths.usage]=header+splice(modules.get(paths.usage),[panel.edit])
   }
   // A parse failure anywhere cancels the entire desktop and mobile change.
   for (const [path,code] of Object.entries(edits)) syntax(code,path===paths.plans || path===paths.usage)
@@ -205,20 +206,62 @@ export function prepareTrial(buf) {
   return assemble(buf,{original,experimental:true,previous:[]})
 }
 
-function assemble(buf,known) {
+// An old trial may now be a listed build. Never return a candidate for
+// installation here. Only an exact reproduction can identify it for restore.
+export function recognizeTrial(buf,expected,features) {
+  const original=sha(buf)
+  const known=identify(original)
+  if(known && known.original!==original) throw Error('原版备份已被修改。')
+  const {target}=assemble(buf,{original,experimental:true,previous:[]},features??null)
+  if(target.adapted!==expected) throw Error('无法重现兼容接入。')
+  return target
+}
+
+function optionalLayout(fn) {
+  try { return fn() }
+  catch(error) { if(!(error instanceof LayoutError)) throw error }
+}
+
+function assemble(buf,known,replay) {
   const input=archive(buf)
-  if(Object.hasOwn(input.tree,'magpieQuotaSource')) throw Error('此文件已适配。')
+  if(Object.hasOwn(input.tree,'magpieQuotaSource') || Object.hasOwn(input.tree,'magpieQuotaFeatures')) throw Error('此文件已适配。')
   const {version,main}=manifest(input)
   const modules=sources(input,buf.length)
-  const layout=discover(modules,main)
+  // Global integrity, manifest, IPC and final syntax checks are mandatory.
+  // Only newer releases can opt into a subset. Replay is for restore only.
+  const partial=known.experimental && (replay===undefined?isNewerRelease(version):replay!==null)
+  const allowed=key=>!replay || replay[key]===true
+  const layout=discover(modules,main,partial?optionalLayout:undefined)
+  if(!allowed('android')) {
+    delete layout.paths.remote
+    delete layout.session
+  }
+  if(!allowed('plans')) {
+    delete layout.paths.plans
+    delete layout.panel
+  }
   const edits=changes(modules,layout)
   if(known.experimental) {
-    const assets=trialAssets(input)
-    usageBuild(input,edits,layout,assets.layout,assets)
+    if(partial) {
+      const {features,worker}=trialUsage(input,edits,layout,optionalLayout,allowed)
+      if(!features.plans && !features.sessions && !features.chart && !features.android)
+        throw new LayoutError('没有通过结构检查的功能。')
+      if(!features.plans && !features.sessions && !features.chart) {
+        delete edits[layout.paths.main]
+        delete edits[layout.paths.preload]
+      }
+      for(const [path,code] of Object.entries(edits)) syntax(code,path.startsWith('out/renderer/'))
+      known.features=features
+      known.worker=worker
+    } else {
+      const assets=trialAssets(input)
+      usageBuild(input,edits,layout,assets.layout,assets)
+      known.worker=assets.worker
+    }
     // Provenance for locating the original, never permission for another run.
     input.tree.magpieQuotaSource=known.original
+    if(known.features) input.tree.magpieQuotaFeatures=known.features
     known.version=version
-    known.worker=assets.worker
   } else if(known.version!=='0.1.65') usageBuild(input,edits,layout,known.version)
   const {tree,start,entry}=input
   // Keep every original payload byte intact and append the changed resources.

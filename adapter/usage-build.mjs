@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs'
-import {syntax} from './structure.mjs'
+import {syntax,LayoutError} from './structure.mjs'
 
 const source=file=>readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n')
+const lifetime=v=>'Math.max(105000,(Number.isInteger('+v+'.syncSeconds)&&'+v+'.syncSeconds>=1&&'+v+'.syncSeconds<=86400?'+v+'.syncSeconds*1000:0)+45000)'
 function replace(text,anchor,next) {
   const parts=text.split(anchor)
-  if(parts.length!==2) throw Error('用量模块定位不唯一，停止接入。')
+  if(parts.length!==2) throw new LayoutError('用量模块定位不唯一，停止接入。')
   return parts[0]+next+parts[1]
 }
 
@@ -24,13 +25,26 @@ export const chartAssets = {
   '0.1.77':{host:'host-scope-BJfJO7c7.js',worker:'worker-4e3ea419.js',sessions:'sessions-CiSQsCYR.js',tray:'tray-shared-nScSTHNU.js'},
   '0.1.78':{host:'host-scope-DEkQUkIb.js',worker:'worker-4e3ea419.js',sessions:'sessions-COse8eiF.js',tray:'tray-shared-Cr7K8umf.js'},
   '0.1.80':{host:'host-scope-DGePaSk1.js',worker:'worker-aa26a7bb.js',sessions:'sessions-FccenSYK.js',tray:'tray-shared-BOBcT5rI.js'},
+  '0.1.81':{host:'host-scope-mCvts7dN.js',worker:'worker-ded57e15.js',sessions:'sessions-FccenSYK.js',tray:'tray-shared-BOBcT5rI.js'},
 }
+function sessionLayout(input) {
+  const dir='out/renderer/assets'
+  const names=Object.keys(input.entry(dir).files).filter(n=>/^index-[\w-]+\.js$/.test(n))
+  if(names.length!==1) return
+  const ui=input.bytes(dir+'/'+names[0]).toString()
+  const newer=ui.includes('function yge(){let e=U(e=>e.main),t=U(e=>e.projectPath)') &&
+    ui.includes('function j3(e){let t=Vy(),n=ph(),r=By(),') &&
+    ui.includes('t=ku(),{hasAgent:n,key:r,agent:i,model:a}=yge()')
+  const previous=ui.includes('{hasAgent:n,key:r,agent:i,model:a}=gge()')
+  if(newer!==previous) return newer?'0.1.81':'0.1.80'
+}
+
 export function trialAssets(input) {
   const renderer='out/renderer/assets/', chunks='out/main/chunks/'
   const read=name=>input.bytes(renderer+name).toString()
   function unique(dir,pattern,check=()=>true) {
-    const hits=Object.keys(input.entry(dir.slice(0,-1)).files).filter(n=>pattern.test(n) && check(n))
-    if(hits.length!==1) throw Error('无法唯一识别用量资源。')
+    const hits=Object.keys(input.entry(dir.slice(0,-1))?.files??{}).filter(n=>pattern.test(n) && check(n))
+    if(hits.length!==1) throw new LayoutError('无法唯一识别用量资源。')
     return hits[0]
   }
   const host=unique(renderer,/^host-scope-[\w-]+\.js$/)
@@ -41,7 +55,7 @@ export function trialAssets(input) {
     const text=read(name)
     const exports=syntax(text,true).body.filter(n=>n.type==='ExportNamedDeclaration' && !n.source)
       .flatMap(n=>n.specifiers).filter(n=>n.exported.name===key)
-    if(exports.length!==1) throw Error('会话模块接口已变化。')
+    if(exports.length!==1) throw new LayoutError('会话模块接口已变化。')
     return [text,exports[0].local.name]
   }
   const code=read(host)
@@ -62,8 +76,8 @@ export function trialAssets(input) {
        store.split('return{byId:{},regeneratingTitles:{},loaded:!1,error:null,setAll(e,t=null,r){').length!==2 ||
        shared.split('function '+fn+'(e){return e.startsWith(gn)?_n.exec(e)?.[1]??null:null}').length!==2 ||
        !checks.every(s=>code.split(s).length===2))
-      throw Error('用量刷新或电脑归属接口已变化。')
-    return {host,sessions,tray,worker,layout:'0.1.80'}
+      throw new LayoutError('用量刷新或电脑归属接口已变化。')
+    return {host,sessions,tray,worker,layout:sessionLayout(input)??'0.1.80'}
   }
   const newer=code.includes('function V(){return h(m(p.getState()),B.getState().hostFilter)}')
   const v70=code.includes('function B(){return h(m(p.getState()),z.getState().hostFilter)}')
@@ -81,7 +95,7 @@ export function trialAssets(input) {
   const batched=v77||v78
   const total='async function Kn(e,t){try{let n=await k(e,`usage.total`,{from:t,to:A(t,1)})'
   if((v77 && v78) || (v75 && code.includes(total)!==batched))
-    throw Error('无法唯一确认会话缓存与用量请求接口。')
+    throw new LayoutError('无法唯一确认会话缓存与用量请求接口。')
   const [shared,fn]=binding(tray,batched?'gr':v73?'mr':recent?'ar':newer?'or':'rr')
   const checks=v75?[
     'function xn(){return x(b(y.getState()),W.getState().hostFilter)}',
@@ -134,12 +148,12 @@ export function trialAssets(input) {
     : id+'='+(recent?'b':'x')+'()((e,t)=>({byId:{},regeneratingTitles:'
   if(v77 && (store.split('return{byId:{},regeneratingTitles:{},loaded:!1,error:null,setAll(e,t=null,r){').length!==2 ||
       binding(tray,'Kn')[1]!=='hr' || !shared.includes('function hr(e,t,n){return e===null?window.kettu.agents.request(t,n)')))
-    throw Error('会话缓存或用量请求接口已变化。')
+    throw new LayoutError('会话缓存或用量请求接口已变化。')
   if(store.split(storeAnchor).length!==2 ||
     (v78 && (binding(tray,'Kn')[1]!=='_r' || store.split('return{byId:{},regeneratingTitles:{},loaded:!1,error:null,setAll(').length!==2)) ||
     !shared.includes('function '+fn+'(e){return '+hostBody+'??null:null}') ||
     ![...checks,'function '+(v73?'G':v70?'V':'H')+'(e){return e===null||'+hosts+'.find(t=>t.id===e)?.connection.state===`online`}'].every(s=>code.split(s).length===2))
-    throw Error('用量刷新或电脑归属接口已变化。')
+    throw new LayoutError('用量刷新或电脑归属接口已变化。')
   return {host,sessions,tray,worker,layout:v78?'0.1.78':v77?'0.1.77':v76?'0.1.76':v75?'0.1.75':v73?'0.1.73':v71?(storeAnchor.includes('=te()')?'0.1.72':'0.1.71'):v70?'0.1.70':newer?'0.1.69':'0.1.68'}
 }
 
@@ -167,7 +181,7 @@ function trayMeter78(ui) {
     'fn=k?k.provider??null:Ve,pn=cy(',
     'ae=Qm(e=>ie?nh(e,A).byId[ie]?.account??null:null)',
     'Ve=z0({optimistic:ke,pendingProvider:e.pendingProvider,localSwitch:De,sessionProvider:e.provider})',
-  ]) if(ui.split(anchor).length!==2) throw Error('无法确认会话的账号与供应商。')
+  ]) if(ui.split(anchor).length!==2) throw new LayoutError('无法确认会话的账号与供应商。')
   ui=replace(ui,'limitAgentAccount:ae,activeRunning:Ze','limitAgentAccount:ae,magpieProvider:fn,activeRunning:Ze')
   ui=replace(ui,'e.config,z.account,ae,Ze,Ye,qe,','e.config,z.account,ae,fn,Ze,Ye,qe,')
   const props='agentId:s,limitAgentId:c,agentName:l,hostId:u,config:d,agentAccount:f,limitAgentAccount:p,'
@@ -180,37 +194,43 @@ function trayMeter78(ui) {
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
 
-function sessionMeter80(ui) {
+function sessionMeter80(ui,v81) {
   // The memoized tray now renders the meter in a separate child. Forward
   // the resolved provider with the model, including pending switches.
   const provider='pn=O?O.provider??null:Ue,'
-  const account='re=lh(e=>z?ph(e,k).byId[z]?.account??null:null),ie=Nk(k,z),'
+  const account=v81?'ie=mh(e=>R?vh(e,k).byId[R]?.account??null:null),ae=Nk(k,R),'
+    :'re=lh(e=>z?ph(e,k).byId[z]?.account??null:null),ie=Nk(k,z),'
   if(ui.split(provider).length!==2 || ui.split(account).length!==2 ||
-     !ui.includes('function E3(e,t,n){return e?!!e.provider:P0({optimistic:void 0,pendingProvider:t?.pendingProvider,localSwitch:null,sessionProvider:t?.provider??n?.provider})!==null}'))
-    throw Error('无法确认会话额度的账号或供应商。')
-  ui=replace(ui,'limitAgentAccount:re,activeRunning:$e','limitAgentAccount:re,magpieProvider:pn,activeRunning:$e')
-  ui=replace(ui,'e.config,ne.account,re,$e,Ze,Ye','e.config,ne.account,re,pn,$e,Ze,Ye')
+     !ui.includes('function E3(e,t,n){return e?!!e.provider:'+(v81?'F0':'P0')+'({optimistic:void 0,pendingProvider:t?.pendingProvider,localSwitch:null,sessionProvider:t?.provider??n?.provider})!==null}'))
+    throw new LayoutError('无法确认会话额度的账号或供应商。')
+  if(v81 && !ui.includes('Ue=F0({optimistic:Oe,pendingProvider:e.pendingProvider,localSwitch:Ee,sessionProvider:e.provider})'))
+    throw new LayoutError('无法确认会话供应商切换。')
+  const limit=v81?'limitAgentAccount:ie':'limitAgentAccount:re'
+  const deps=v81?'e.config,re.account,ie':'e.config,ne.account,re'
+  ui=replace(ui,limit+',activeRunning:$e',limit+',magpieProvider:pn,activeRunning:$e')
+  ui=replace(ui,deps+',$e,Ze,Ye',deps+',pn,$e,Ze,Ye')
   const tray='limitAgentAccount:p,activeRunning:m,starting:h,closed:g,reports:_,direct:v,live:y,estimates:b,limitModel:x,model:S,subagent:C'
   for(const end of ['}){let{t:w}=J(`session`)','})]})}'])
     ui=replace(ui,tray+end,'magpieProvider,'+tray+end)
   ui=replace(ui,'limitAgentAccount:s,activeRunning:c','limitAgentAccount:s,magpieProvider,activeRunning:c')
   const limits='y=Nk(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),'
-  ui=replace(ui,limits,limits+'magpieAgent=lh(e=>n?ph(e,i).byId[n]:void 0),magpieRows=useMagpieRows(Q,i===null),magpieNow=Cu(),')
+  const agent=v81?'mh(e=>n?vh(e,i).byId[n]:void 0)':'lh(e=>n?ph(e,i).byId[n]:void 0)'
+  ui=replace(ui,limits,limits+'magpieAgent='+agent+',magpieRows=useMagpieRows(Q,i===null),magpieNow='+(v81?'ku':'Cu')+'(),')
   return replace(ui,'limits:y??[],holding:b,account:s,model:g,subagent:_',
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
 
-function sessionQuotas(input,edits,remote,{v76,v77,v78,v80}) {
+function sessionQuotas(input,edits,{v76,v77,v78,v80,v81}) {
   const dir='out/renderer/assets'
   const matches=Object.keys(input.entry(dir).files).filter(name=>/^index-[\w-]+\.js$/.test(name))
-  if(matches.length!==1) throw Error('无法唯一定位 Kettu 主界面。')
+  if(matches.length!==1) throw new LayoutError('无法唯一定位 Kettu 主界面。')
   const path=dir+'/'+matches[0]
   const shared=source('./native.mjs').split(/^export /m).slice(2,4)
-  const [choose,meter,rows,plans,hook,mobile,decorate]=source('./session-quota.mjs').split(/^export /m).slice(1)
+  const [choose,meter,rows,plans,hook]=source('./session-quota.mjs').split(/^export /m).slice(1)
   let ui=input.bytes(path).toString()
   // Keep provider overrides separate from the default account. Limit changes
   // to the meter props, never the state used for steering or sending.
-  if(v80) ui=sessionMeter80(ui)
+  if(v80) ui=sessionMeter80(ui,v81)
   else if(v78) ui=trayMeter78(ui)
   else if(v77) ui=sessionMeter77(ui)
   else if(v76) {
@@ -224,10 +244,11 @@ function sessionQuotas(input,edits,remote,{v76,v77,v78,v80}) {
     ui=replace(ui,'limits:ce??[],holding:Sn,account:oe?.account??null,model:h?v:Ir',
       '...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn),model:h?v:Ir')
   }
-  const provider=v80?'P0':v78?'z0':v77?'R0':v76?'y2':'b2'
+  const provider=v81?'F0':v80?'P0':v78?'z0':v77?'R0':v76?'y2':'b2'
   ui=replace(ui,'return{...p,key:m,model:_}}',
     'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:'+provider+'({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
-  const [selection,planner,hosts,scope,now]=v80?['gge','PA','j3','zy','Cu']
+  const [selection,planner,hosts,scope,now]=v81?['yge','PA','j3','Vy','ku']
+    :v80?['gge','PA','j3','zy','Cu']
     :v78?['Qbe','MA','M3','eb','wu']
     :v77?['Zbe','AA','j3','Qy','bu']:v76?['Wye','TA','O6','zy','Pl']:['Vye','DA','k6','Ry','Dl']
   ui=replace(ui,'{hasAgent:n,key:r,agent:i,model:a}='+selection+'()',
@@ -239,6 +260,10 @@ function sessionQuotas(input,edits,remote,{v76,v77,v78,v80}) {
   ui=replace(ui,'r='+all,'r=useMagpiePlans(Q,'+scope+'(),'+all+','+now+'(),'+planner+').cards')
   edits[path]=[ui,...shared,choose,meter,rows,plans,hook].join('\n')
   syntax(edits[path],true)
+}
+
+function mobileQuotas(remote) {
+  const [choose,,,,,mobile,decorate]=source('./session-quota.mjs').split(/^export /m).slice(1)
   remote=replace(remote,'function androidQuotaFeed(',[choose,mobile,decorate,'function androidQuotaFeed('].join('\n'))
   remote=replace(remote,'const decorate = (agent, extra) => extra?.length\n    ? {...agent,providers:[...(agent.providers || []),...extra]} : agent',
     'const decorate = magpieDecorate')
@@ -248,11 +273,13 @@ function sessionQuotas(input,edits,remote,{v76,v77,v78,v80}) {
   return remote
 }
 
-export function usageBuild(input,edits,{paths,main,preload},version,files=chartAssets[version]) {
+export function usageBuild(input,edits,{paths,main,preload,panel},version,files=chartAssets[version],options={}) {
+  const {desktopOnly=false,separateSessions=false,attempt=fn=>fn()}=options
   const v70=version==='0.1.70'
   const v77=version==='0.1.77'
   const v78=version==='0.1.78'
-  const v80=version==='0.1.80'
+  const v81=version==='0.1.81'
+  const v80=v81||version==='0.1.80'
   const batched=v77||v78
   const v76=v80||batched||version==='0.1.76'
   const v75=v76||version==='0.1.75'
@@ -263,10 +290,15 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   const modern=newer||version==='0.1.68'
   const hostPath='out/renderer/assets/'+files.host
   const worker=input.bytes('out/main/chunks/'+files.worker).toString()
-  const start=worker.indexOf('JSON.parse(',worker.indexOf('var prices_default ='))+11
+  const pos=worker.indexOf('var prices_default =')
+  const start=worker.indexOf('JSON.parse(',pos)+11
   const end=worker.indexOf('")',start)+1
-  const prices=JSON.parse(JSON.parse(worker.slice(start,end)))
-  if(prices['gpt-6.3-astra']?.input!==0.000008) throw Error('未识别 Kettu 价格表')
+  let prices
+  if(pos>=0 && start>pos && end>start) {
+    try { prices=JSON.parse(JSON.parse(worker.slice(start,end))) }
+    catch { throw new LayoutError('无法读取 Kettu 价格表') }
+  }
+  if(prices?.['gpt-6.3-astra']?.input!==0.000008) throw new LayoutError('未识别 Kettu 价格表')
   let [reader,summary]=source('./usage.mjs').split(/^export /m).slice(1)
   if(version==='0.1.67') {
     // Preserve the older verified binary exactly until separately tested.
@@ -283,7 +315,6 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     reader=replace(reader,"if(b.state==='covered') {",
       "if(b.projectKey!==undefined && (b.local!==true || typeof b.projectKey!=='string' || !/^[a-f0-9]{32}$/.test(b.projectKey))) return null\n      if(b.state==='covered') {")
     // Do not change the output of older, independently verified builds.
-    const lifetime=v=>'Math.max(105000,(Number.isInteger('+v+'.syncSeconds)&&'+v+'.syncSeconds>=1&&'+v+'.syncSeconds<=86400?'+v+'.syncSeconds*1000:0)+45000)'
     reader=replace(reader,"prefs.usage!==true || prefs.chartMode==='native'","prefs.usage!==true")
     if(newer) reader=replace(reader,"return s\n",
       "s.androidProjects=s.androidProjects===true && s.androidUsage===true && prefs.androidUsage===true\n    return s\n")
@@ -291,17 +322,21 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
     reader=replace(reader,'s.db!==true)','s.db!==true && !s.previewOnly)')
     reader=replace(reader,"(s.mode==='smart'&&b.state==='pending')","(s.mode==='smart'&&!s.previewOnly&&b.state==='pending')")
     reader=replace(reader,'age>105000','age>'+lifetime('s'))
-    for(const path of [paths.main,paths.remote])
+    for(const path of [paths.main,paths.remote].filter(Boolean))
       edits[path]=replace(edits[path],'age > 105000','age > '+lifetime('data'))
-    let page=replace(edits[paths.usage],'let stopped = false, timer','let stopped = false, timer, sequence=0')
-    page=replace(page,'async function load() {\n      let result','async function load() {\n      const ticket=++sequence; clearTimeout(timer)\n      let result')
-    page=replace(page,'if (stopped) return\n      setItems','if (stopped || ticket!==sequence) return\n      setItems')
-    page=replace(page,'timer = setTimeout(load, 15000)','timer = setTimeout(load, 60000)')
-    edits[paths.usage]=replace(page,'load()\n    return () => { stopped = true; clearTimeout(timer) }',
-      "window.addEventListener('magpie:cards',load);load()\n    return () => { stopped = true; clearTimeout(timer);window.removeEventListener('magpie:cards',load) }")
-    const remote=replace(edits[paths.remote],'return data.cards',
-      "Object.defineProperty(data.cards,'delay',{value:Math.max(1000,Math.min(15000,(data.syncSeconds||15)*1000-age+100))})\n    return data.cards")
-    edits[paths.remote]=replace(remote,'setTimeout(poll,15000)','setTimeout(poll,rows.delay||15000)')
+    if(panel) {
+      let page=replace(edits[paths.usage],'let stopped = false, timer','let stopped = false, timer, sequence=0')
+      page=replace(page,'async function load() {\n      let result','async function load() {\n      const ticket=++sequence; clearTimeout(timer)\n      let result')
+      page=replace(page,'if (stopped) return\n      setItems','if (stopped || ticket!==sequence) return\n      setItems')
+      page=replace(page,'timer = setTimeout(load, 15000)','timer = setTimeout(load, 60000)')
+      edits[paths.usage]=replace(page,'load()\n    return () => { stopped = true; clearTimeout(timer) }',
+        "window.addEventListener('magpie:cards',load);load()\n    return () => { stopped = true; clearTimeout(timer);window.removeEventListener('magpie:cards',load) }")
+    }
+    if(paths.remote) {
+      const remote=replace(edits[paths.remote],'return data.cards',
+        "Object.defineProperty(data.cards,'delay',{value:Math.max(1000,Math.min(15000,(data.syncSeconds||15)*1000-age+100))})\n    return data.cards")
+      edits[paths.remote]=replace(remote,'setTimeout(poll,15000)','setTimeout(poll,rows.delay||15000)')
+    }
   }
   const registration=main.handle+'("magpie:plan-quotas"'
   edits[paths.main]=replace(edits[paths.main],registration,
@@ -368,7 +403,7 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   queries.push({scope:'computer',from:yesterday,to:today,dayStarts:[yesterday,today]})
   const ranges=await Promise.all(queries.map`)
     let labelHandler='',labelLookup=''
-    if(newer) {
+    if(newer && !desktopOnly) {
       const [safe,project,relay,cache]=source('./phone-projects.mjs').split(/^export /m).slice(1)
       const mainPath=paths.main
       const ready='if (this.host === host) this.syncEventWindows(host);'
@@ -428,55 +463,64 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
       hooks=replace(hooks,'&& V().length',v75?'&& xn().length':'&& bn().length')
       hooks=replace(hooks,'      Y()','      X()')
     }
-    if(v76) {
-      const store=v80?'H':'W'
-      const today=batched?'O':'T', addDay=batched?'A':'E'
-      const nav=store+'.setState({today:r.length>0?r.reduce((e,t)=>e+t.total,0):null,todayCost:r.length>0?r.map(e=>e.cost).reduce('+(v80?'$t':'Jt')+'):null})'
-      let sidebar=source('./sidebar.mjs')
-      if(v80) {
-        if(!host.includes('function Dn(){return S(x(b.getState()),w.getState().hostFilter)}') ||
-           !host.includes('async function Xn(){let e=++Yn,t=k(Date.now()),n=Dn(),r=n.filter(U)') ||
-           !host.includes('async function Zn(e,t){try{let n=await A(e,`usage.total`,{from:t,to:ne(t,1)})'))
-          throw Error('无法确认侧栏的电脑范围或今日用量接口')
-        sidebar=replace(sidebar,'C.getState().hostFilter','w.getState().hostFilter')
-        sidebar=replace(sidebar,'Sn().filter(G)','Dn().filter(U)')
-        sidebar=replace(sidebar,'T(Date.now()),to=E(from,1)','k(Date.now()),to=ne(from,1)')
-        sidebar=replace(sidebar,'else void Gn()','else void Xn()')
-        sidebar=sidebar.replaceAll('W.setState(','H.setState(').replaceAll("M(host,'usage.summary',query)","A(host,'usage.summary',query)")
-      } else if(!host.includes('function Sn(){return x(b(y.getState()),C.getState().hostFilter)}') ||
-         !host.includes('async function Gn(){let e=++Wn,t='+today+'(Date.now()),n=Sn(),r=n.filter(G)') ||
-         !host.includes('async function Kn(e,t){try{let n=await '+rpc+'(e,`usage.total`,{from:t,to:'+addDay+'(t,1)})'))
-        throw Error('无法确认侧栏的电脑范围或今日用量接口')
-      host=replace(host,nav,nav.replace(store+'.setState','magpieNativeToday'))
-      hooks=replace(hooks,'magpieContext(hosts,filters,background)','magpieContext(hosts,filters,background,sidebar)')
-      const selection='background?null:'+store+'.getState().hostFilter??null'
-      hooks=replace(hooks,'const selection='+selection,'const selection=sidebar!==undefined?sidebar:'+selection)
-      hooks=replace(hooks,'magpieQuery(snapshot,hosts,query)','magpieQuery(snapshot,hosts,query,sidebar=false)')
-      hooks=replace(hooks,"await "+rpc+"(h,'usage.summary',query)","await (sidebar?magpieDayRead(snapshot,h,query):"+rpc+"(h,'usage.summary',query))")
-      hooks=replace(hooks,"await "+rpc+"(host,'usage.summary',query)","await magpieDayRead(snapshot,host,query)")
-      hooks=replace(hooks,'void magpieQueue(snapshot,hosts)','void magpieQueue(snapshot,hosts)\n        void magpieRefreshToday(snapshot)')
-      if(batched) {
-        sidebar=replace(sidebar,'from=T(Date.now()),to=E(from,1)','from=O(Date.now()),to=A(from,1)')
-        sidebar=replace(sidebar,"return M(host,'usage.summary',query)","return k(host,'usage.summary',query)")
-        sidebar=replace(sidebar,"set(host,M(host,'usage.summary',query))","set(host,k(host,'usage.summary',query))")
+    if(v76 && options.today!==false) {
+      const originalHost=host, originalHooks=hooks
+      options.today=!!attempt(()=>{
+        const store=v80?'H':'W'
+        const today=batched?'O':'T', addDay=batched?'A':'E'
+        const nav=store+'.setState({today:r.length>0?r.reduce((e,t)=>e+t.total,0):null,todayCost:r.length>0?r.map(e=>e.cost).reduce('+(v80?'$t':'Jt')+'):null})'
+        let sidebar=source('./sidebar.mjs')
+        if(v80) {
+          if(!host.includes('function Dn(){return S(x(b.getState()),w.getState().hostFilter)}') ||
+             !host.includes('async function Xn(){let e=++Yn,t=k(Date.now()),n=Dn(),r=n.filter(U)') ||
+             !host.includes('async function Zn(e,t){try{let n=await A(e,`usage.total`,{from:t,to:ne(t,1)})'))
+            throw new LayoutError('无法确认侧栏的电脑范围或今日用量接口')
+          sidebar=replace(sidebar,'C.getState().hostFilter','w.getState().hostFilter')
+          sidebar=replace(sidebar,'Sn().filter(G)','Dn().filter(U)')
+          sidebar=replace(sidebar,'T(Date.now()),to=E(from,1)','k(Date.now()),to=ne(from,1)')
+          sidebar=replace(sidebar,'else void Gn()','else void Xn()')
+          sidebar=sidebar.replaceAll('W.setState(','H.setState(').replaceAll("M(host,'usage.summary',query)","A(host,'usage.summary',query)")
+        } else if(!host.includes('function Sn(){return x(b(y.getState()),C.getState().hostFilter)}') ||
+           !host.includes('async function Gn(){let e=++Wn,t='+today+'(Date.now()),n=Sn(),r=n.filter(G)') ||
+           !host.includes('async function Kn(e,t){try{let n=await '+rpc+'(e,`usage.total`,{from:t,to:'+addDay+'(t,1)})'))
+          throw new LayoutError('无法确认侧栏的电脑范围或今日用量接口')
+        host=replace(host,nav,nav.replace(store+'.setState','magpieNativeToday'))
+        hooks=replace(hooks,'magpieContext(hosts,filters,background)','magpieContext(hosts,filters,background,sidebar)')
+        const selection='background?null:'+store+'.getState().hostFilter??null'
+        hooks=replace(hooks,'const selection='+selection,'const selection=sidebar!==undefined?sidebar:'+selection)
+        hooks=replace(hooks,'magpieQuery(snapshot,hosts,query)','magpieQuery(snapshot,hosts,query,sidebar=false)')
+        hooks=replace(hooks,"await "+rpc+"(h,'usage.summary',query)","await (sidebar?magpieDayRead(snapshot,h,query):"+rpc+"(h,'usage.summary',query))")
+        hooks=replace(hooks,"await "+rpc+"(host,'usage.summary',query)","await magpieDayRead(snapshot,host,query)")
+        hooks=replace(hooks,'void magpieQueue(snapshot,hosts)','void magpieQueue(snapshot,hosts)\n        void magpieRefreshToday(snapshot)')
+        if(batched) {
+          sidebar=replace(sidebar,'from=T(Date.now()),to=E(from,1)','from=O(Date.now()),to=A(from,1)')
+          sidebar=replace(sidebar,"return M(host,'usage.summary',query)","return k(host,'usage.summary',query)")
+          sidebar=replace(sidebar,"set(host,M(host,'usage.summary',query))","set(host,k(host,'usage.summary',query))")
+        }
+        hooks=sidebar+'\n'+hooks
+        return true
+      })
+      if(!options.today) {
+        host=originalHost
+        hooks=originalHooks
       }
-      hooks=sidebar+'\n'+hooks
     }
-    // Keep Android usage separate from the existing quota permission. Both
-    // the saved preference and a fresh chart must grant access.
-    const mobileReader=replace(replace(replace(reader,'return s\n',
-      's.androidAll=s.androidAll===true && prefs.androidAll===true\n    return s\n'),'if(prefs.usage!==true',
-      'if(prefs.androidUsage!==true || prefs.usage!==true'),'if(![\'smart\',\'magpie\'].includes(s.mode)',
-      'if(s.androidUsage!==true || ![\'smart\',\'magpie\'].includes(s.mode)')
-    const remainder=hooks.slice(hooks.indexOf('async function magpieRemainder('),hooks.indexOf('async function magpieQuery('))
-    let code=source('./android-usage.mjs').replace('export ','')
-    let remote=edits[paths.remote]
-    if(newer) {
-      const lookup='snapshot.projectKeys=await magpieProjectKeys(native)'
-      code=replace(code,lookup,lookup+labelLookup)
-      const connect='if (message?.type === "remote-host:connect-window")'
-      remote=replace(remote,connect,
-        'if(message?.type==="magpie:phone-projects") return magpieNames.receive(message);\n'+connect)
+    if(!desktopOnly) {
+      // Keep Android usage separate from the existing quota permission. Both
+      // the saved preference and a fresh chart must grant access.
+      const mobileReader=replace(replace(replace(reader,'return s\n',
+        's.androidAll=s.androidAll===true && prefs.androidAll===true\n    return s\n'),'if(prefs.usage!==true',
+        'if(prefs.androidUsage!==true || prefs.usage!==true'),'if(![\'smart\',\'magpie\'].includes(s.mode)',
+        'if(s.androidUsage!==true || ![\'smart\',\'magpie\'].includes(s.mode)')
+      const remainder=hooks.slice(hooks.indexOf('async function magpieRemainder('),hooks.indexOf('async function magpieQuery('))
+      let code=source('./android-usage.mjs').replace('export ','')
+      let remote=edits[paths.remote]
+      if(newer) {
+        const lookup='snapshot.projectKeys=await magpieProjectKeys(native)'
+        code=replace(code,lookup,lookup+labelLookup)
+        const connect='if (message?.type === "remote-host:connect-window")'
+        remote=replace(remote,connect,
+          'if(message?.type==="magpie:phone-projects") return magpieNames.receive(message);\n'+connect)
     }
     // Keep earlier verified adapter hashes intact. DeviceSession on these
     // builds retains the request method until the response is delivered.
@@ -504,9 +548,13 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
         return
       }
       `+send)
-    if(v75) remote=sessionQuotas(input,edits,remote,{v76,v77,v78,v80})
+    if(v75 && !separateSessions) {
+      sessionQuotas(input,edits,{v76,v77,v78,v80,v81})
+      remote=mobileQuotas(remote)
+    }
     syntax(remote,false)
     edits[paths.remote]=remote
+    }
   }
   edits[hostPath]=host+'\nconst magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+summary+'\n'+hooks
   // Magpie is a usage series, not a registered agent. Never resolve its name
@@ -525,4 +573,55 @@ export function usageBuild(input,edits,{paths,main,preload},version,files=chartA
   edits[paths.usage]=page
   for(const path of [paths.main,paths.preload,paths.usage,hostPath])
     syntax(edits[path],path===paths.usage || path===hostPath)
+}
+
+// Only publish complete groups of edits. Failed phone bridges must leave
+// neither a renderer sender nor a main-process relay in a desktop-only build.
+export function trialUsage(input,edits,layout,attempt,allowed) {
+  const {paths}=layout
+  const assets=attempt(()=>trialAssets(input))
+  const version=assets?.layout
+  const features={plans:!!layout.panel,android:!!paths.remote,chart:false,today:false,androidUsage:false,sessions:false}
+  if(assets && paths.usage && allowed('chart')) {
+    const withPhone=paths.remote && allowed('androidUsage')
+    for(const desktopOnly of withPhone?[false,true]:[true]) {
+      const candidate={...edits}
+      if(!layout.panel) candidate[paths.usage]=input.bytes(paths.usage).toString()
+      const options={desktopOnly,separateSessions:true,attempt}
+      if(!allowed('today')) options.today=false
+      const complete=attempt(()=>{
+        usageBuild(input,candidate,layout,version,assets,options)
+        return true
+      })
+      if(!complete) continue
+      Object.assign(edits,candidate)
+      features.chart=true
+      features.today=!!options.today
+      features.androidUsage=!desktopOnly
+      break
+    }
+  }
+  // Quotas keep their own polling when no chart revision listener is present.
+  if(!features.chart) {
+    for(const path of [paths.main,paths.remote].filter(Boolean))
+      edits[path]=replace(edits[path],'age > 105000','age > '+lifetime('data'))
+  }
+  const modern=['0.1.80','0.1.81'].includes(version) || !version
+  const ui=modern?sessionLayout(input):version
+  if(allowed('sessions') && ['0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81'].includes(ui)) {
+    attempt(()=>{
+      const candidate={}
+      sessionQuotas(input,candidate,{v76:ui!=='0.1.75',v77:ui==='0.1.77',v78:ui==='0.1.78',
+        v80:modern,v81:ui==='0.1.81'})
+      for(const path of Object.keys(candidate)) {
+        if(Object.hasOwn(edits,path)) throw new LayoutError('主界面与其他模块重叠。')
+        if(!features.chart) candidate[path]=replace(candidate[path],'setInterval(load,60000)','setInterval(load,15000)')
+      }
+      Object.assign(edits,candidate)
+      features.sessions=true
+    })
+  }
+  if(paths.remote && ['0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81'].includes(version??ui))
+    edits[paths.remote]=mobileQuotas(edits[paths.remote])
+  return {features,worker:features.chart?assets.worker:undefined}
 }

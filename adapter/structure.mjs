@@ -2,8 +2,11 @@
 // Parse local sources as data. Never import or execute a candidate module.
 import { parse } from './vendor/acorn/acorn.mjs'
 
+// Only a missing or ambiguous interface can disable an individual feature.
+// Parse errors, I/O errors and integrity failures must escape this boundary.
+export class LayoutError extends Error {}
 function requireMatch(ok, part) {
-  if (!ok) throw Error('无法唯一确认 Kettu 的'+part+'，停止适配。')
+  if (!ok) throw new LayoutError('无法唯一确认 Kettu 的'+part+'，停止适配。')
 }
 function one(values, part) {
   requireMatch(values.length===1,part)
@@ -165,17 +168,29 @@ function deviceSession(text) {
   return one(candidates,'设备会话')
 }
 
-export function discover(modules,main) {
+export function discover(modules,main,attempt=fn=>fn()) {
   const candidates=(prefix,terms,part)=>one([...modules.keys()].filter(path=>
     path.startsWith(prefix) && terms.every(word=>modules.get(path).includes(word))),part)
   const preload=candidates('out/preload/',['exposeInMainWorld','settings:get','device-host:restart'],'预加载模块')
-  const remote=candidates('out/main/',['pendingRequests','fromHost','toDevice','clearStaleFocusedSessions'],'设备模块')
-  const usage=candidates('out/renderer/',['plan-limits-title','unreported','limitsOff'],'用量页')
-  const panel=usagePanel(modules.get(usage))
-  const plans=usage.slice(0,usage.lastIndexOf('/')+1)+panel.ref.slice(2)
-  const paths={main,preload,remote,usage,plans}
-  requireMatch(new Set(Object.values(paths)).size===5 && Object.values(paths).every(p=>modules.has(p)),'模块关系')
-  const session=deviceSession(modules.get(remote))
-  return {paths,panel,session,rings:ringFunction(modules.get(plans),panel.exported),
-    main:mainIPC(modules.get(main)),preload:preloadIPC(modules.get(preload))}
+  requireMatch(modules.has(main),'主进程入口')
+  const paths={main,preload}
+  const layout={paths,main:mainIPC(modules.get(main)),preload:preloadIPC(modules.get(preload))}
+  attempt(()=>{
+    const remote=candidates('out/main/',['pendingRequests','fromHost','toDevice','clearStaleFocusedSessions'],'设备模块')
+    requireMatch(remote!==main,'设备模块边界')
+    layout.session=deviceSession(modules.get(remote))
+    paths.remote=remote
+  })
+  attempt(()=>{
+    const usage=candidates('out/renderer/',['plan-limits-title','unreported','limitsOff'],'用量页')
+    paths.usage=usage
+    const panel=usagePanel(modules.get(usage))
+    const plans=usage.slice(0,usage.lastIndexOf('/')+1)+panel.ref.slice(2)
+    requireMatch(plans!==usage && modules.has(plans),'模块关系')
+    layout.rings=ringFunction(modules.get(plans),panel.exported)
+    layout.panel=panel
+    paths.plans=plans
+  })
+  return layout
+}
 }
