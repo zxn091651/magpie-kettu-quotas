@@ -5,12 +5,13 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {logReader,reconcile,usageReader,pairedAddresses} from '../lib/usage.mjs'
 import {usageOverview,chartBuckets,remoteTotals,androidAdjustments} from '../lib/dashboard.mjs'
-import {preferences} from '../lib/cards.mjs'
+import {preferences,report} from '../lib/cards.mjs'
 import {magpieSummary} from '../adapter/usage.mjs'
 import {magpieAgentKeys} from '../adapter/agents.mjs'
 import {magpieProjectKeys} from '../adapter/projects.mjs'
 import {magpieSafeLabel,magpieLabelCache} from '../adapter/phone-projects.mjs'
 import {routeHints} from '../lib/routes.mjs'
+import {magpieMeter, useMagpiePlans} from '../adapter/session-quota.mjs'
 
 const start=Date.UTC(2026,11,13)
 const now=start+7200000
@@ -402,6 +403,46 @@ test('default endpoints are local hints, never URLs or secrets in output',async 
   const bound=await check()
   assert.equal(bound.codex.kind,'other')
   assert.equal(bound['claude-code'].kind,'magpie')
+})
+
+test('unbound Claude Code uses its CLI gateway for the chat meter and sidebar',async t=>{
+  const home=await mkdtemp(join(tmpdir(),'magpie-unbound-'))
+  t.after(()=>rm(home,{recursive:true,force:true}))
+  const state=join(home,'Kettu','state'),cli=join(home,'.claude')
+  for(const dir of [state,cli]) await mkdir(dir,{recursive:true})
+  const origin='http://127.0.0.1:3425'
+  const agent={id:'claude-code',harnessId:'claude-code',limits:[],account:{kind:'gateway'}}
+  const data=[{provider:'claude',plan:'Pro',user:'test@example.org',windows:[
+    {name:'5 hours',used:2,resetsAt:new Date(now+3600000).toISOString()},
+    {name:'7 days',used:33,resetsAt:new Date(now+86400000).toISOString()}]}]
+  async function read(settings,url=origin) {
+    await writeFile(join(state,'agent-providers.json'),JSON.stringify({version:1,agents:{[agent.id]:settings}}))
+    await writeFile(join(cli,'settings.json'),JSON.stringify({env:{ANTHROPIC_BASE_URL:url}}))
+    const hints=await routeHints(origin,{home,appData:home})
+    return report(data,{},now,hints).snapshot.cards
+  }
+  for(const settings of [{bindings:[]},{bindings:[],defaultSelection:null}]) {
+    const rows=await read(settings)
+    assert.equal(rows[0].chatAgent,agent.id)
+    const meter=magpieMeter(agent,[],[],rows,now,'sonnet',limits=>limits,null)
+    assert.deepEqual(meter.holding.map(l=>l.usedPercent).sort((a,b)=>a-b),[2,33])
+    const react={useState:()=>[rows,()=>{}],useEffect:()=>{}}
+    const {cards,key}=useMagpiePlans(react,[{hostId:null,agents:[agent]}],[],now,
+      list=>list.map(c=>({...c,windows:c.limits})),{hostId:null,agentId:agent.id},null,null)
+    assert.equal(cards.length,1)
+    assert.equal(key,'magpie:'+rows[0].id)
+    assert.equal(magpieMeter(agent,[],[],rows,now,'sonnet',x=>x,{providerId:'other'}).limits.length,0)
+  }
+  for(const settings of [{},{bindings:[{providerId:'other'}]},{bindings:[],officialDisabled:true},
+    {bindings:[],defaultSelection:{kind:'provider',providerId:'missing'}},{bindings:[],defaultSelection:{kind:'invalid'}}])
+    assert.equal((await read(settings))[0].chatAgent,undefined)
+  assert.equal((await read({bindings:[]},'http://localhost:4425'))[0].chatAgent,undefined)
+  await mkdir(join(home,'.codex'))
+  await writeFile(join(home,'.codex','config.toml'),'openai_base_url="http://localhost:3425/v1"')
+  await writeFile(join(state,'agent-providers.json'),JSON.stringify({version:1,agents:{codex:{bindings:[]}}}))
+  const hints=await routeHints(origin,{home,appData:home})
+  assert.equal(hints.codex.kind,'magpie')
+  assert.equal(hints['claude-code'],undefined)
 })
 
 test('a route hint cannot replace an independent turn or rewrite an earlier route',async t=>{
