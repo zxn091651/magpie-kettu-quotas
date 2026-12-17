@@ -108,8 +108,8 @@ test('ambiguous, missing, incompatible or altered modules never produce an archi
 })
 
 test('only stable releases strictly above the verified range qualify for automatic checks',()=>{
-  for(const version of ['0.1.77','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
-  for(const version of ['0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.74-beta.1','1.2.3-dev',undefined,'bad'])
+  for(const version of ['0.1.81','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
+  for(const version of ['0.1.80','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.80-beta.1','1.2.3-dev',undefined,'bad'])
     assert.equal(isNewerRelease(version),false)
 })
 
@@ -123,7 +123,7 @@ test('incompatible structures and same-version repacks block automatic, manual a
     let prompts=0
     const yes=async()=>{prompts++;return true}
     const app=manager(dir,yes,async()=>{})
-    for(const version of ['1.23.456','0.1.75','0.1.74','0.1.73','0.1.76','0.1.77-beta','0.1.68','0.1.69','0.1.70','0.1.71']) {
+    for(const version of ['1.23.456','0.1.80','0.1.76','0.1.75','0.1.74','0.1.73','0.1.81-beta','0.1.68','0.1.69','0.1.70','0.1.71']) {
       const raw=pack(fixture(version))
       await writeFile(file,raw)
       const state=await app.status()
