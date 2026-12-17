@@ -75,8 +75,27 @@ async function checkClosed() {
 const compatibilityDialog=`
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
+# A hidden console can pass SW_HIDE to the first top-level window. WinForms
+# still raises Shown and reports Visible even when the HWND is hidden.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MagpiePrompt {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+  public static bool Displayed(IntPtr hwnd) {
+    int cloaked;
+    return IsWindowVisible(hwnd) && !IsIconic(hwnd)
+      && DwmGetWindowAttribute(hwnd, 14, out cloaked, sizeof(int)) == 0 && cloaked == 0;
+  }
+}
+'@
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Magpie / Kettu · 新版本兼容授权"
+$form.Text = "Magpie / Kettu · 接入确认"
+$form.ShowInTaskbar = $true
+$form.WindowState = "Normal"
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
@@ -88,7 +107,7 @@ $layout = New-Object System.Windows.Forms.FlowLayoutPanel
 $layout.FlowDirection = "TopDown"
 $layout.AutoSize = $true
 $layout.WrapContents = $false
-$layout.Padding = 16
+$layout.Padding = New-Object System.Windows.Forms.Padding(16)
 $label = New-Object System.Windows.Forms.Label
 $label.AutoSize = $true
 $label.MaximumSize = New-Object System.Drawing.Size(510,0)
@@ -101,7 +120,7 @@ $no.Text = "不允许"
 $no.AutoSize = $true
 $no.DialogResult = "Cancel"
 $allow = New-Object System.Windows.Forms.Button
-$allow.Text = "仅本次允许兼容并接入"
+$allow.Text = $env:MAGPIE_ALLOW_LABEL
 $allow.AutoSize = $true
 $allow.DialogResult = "OK"
 $buttons.Controls.Add($no)
@@ -109,13 +128,29 @@ $buttons.Controls.Add($allow)
 $layout.Controls.Add($buttons)
 $form.Controls.Add($layout)
 $form.CancelButton = $no
-$form.Add_Shown({ $no.Select() })
+$form.Add_Shown({
+  [void][MagpiePrompt]::ShowWindow($form.Handle, 5)
+  $form.BringToFront()
+  $form.Activate()
+  $no.Select()
+  $form.Refresh()
+  $screen = [System.Windows.Forms.Screen]::FromControl($form).WorkingArea
+  if (-not [MagpiePrompt]::Displayed($form.Handle) -or -not $screen.IntersectsWith($form.Bounds)) {
+    $form.Tag = "HIDDEN"
+    $form.Close()
+    return
+  }
+  [Console]::Out.WriteLine("SHOWN")
+  [Console]::Out.Flush()
+  $timer.Start()
+})
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 120000
-$timer.Add_Tick({ $form.Close() })
-$timer.Start()
+$timer.Add_Tick({ $timer.Stop(); $form.Tag = "TIMEOUT"; $form.Close() })
 try {
   if ($form.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "ALLOW_ONCE" }
+  elseif ($form.Tag -eq "TIMEOUT") { "TIMEOUT" }
+  else { "DECLINED" }
 } finally { $timer.Dispose(); $form.Dispose() }
 `
 
@@ -123,6 +158,7 @@ const featureNames={
   plans:'套餐卡与重置列表',sessions:'聊天栏与侧栏额度',chart:'用量图表与远程对照',
   today:'侧栏今日用量',android:'Android 额度',androidUsage:'Android 用量与项目名',
 }
+const fullCoverage=Object.fromEntries(Object.keys(featureNames).map(k=>[k,true]))
 function describe(features) {
   if(!features) return ''
   const names=enabled=>Object.keys(featureNames).filter(k=>features[k]===enabled).map(k=>featureNames[k]).join('、')
@@ -131,7 +167,12 @@ function describe(features) {
 }
 
 // A web request alone must never authorize a change to the desktop app.
-async function confirmLocally(action, file, target) {
+function promptFailure(code,message) {
+  return Object.assign(Error(message),{code})
+}
+
+// A spawned PowerShell process alone does not mean Windows displayed a dialog.
+async function confirmLocally(action, file, target, shown=()=>{}, signal) {
   const newer=action==='install' && target.experimental
   const text = action === 'install'
     ? '将先备份并校验原版，再修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭，保留此前的选择。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。支持项目同步的构建还会发送匹配到的本机和远端项目目录名。'
@@ -148,19 +189,42 @@ async function confirmLocally(action, file, target) {
     features.androidUsage && '同步用量包含全部网关汇总、远程和未归属调用，以及匹配到的本机和远端项目目录名。',
   ].filter(Boolean).join(''):text
   const message = [note, question, scope, file, '请保持 Kettu 完全退出。'].join('\n\n')
-  const script = newer ? compatibilityDialog : '$w = New-Object -ComObject WScript.Shell; $w.Popup($env:MAGPIE_CONFIRM_TEXT,120,"Magpie / Kettu",4388)'
-  const {stdout} = await exec(system('WindowsPowerShell','v1.0','powershell.exe'),
-    ['-NoProfile','-NonInteractive','-Command',script], {
-      windowsHide:true, timeout:125000, env:{ ...process.env, MAGPIE_CONFIRM_TEXT:message },
+  const label=newer?'仅本次允许兼容并接入':action==='install'?'允许本次接入':'还原原版'
+  const encoded=Buffer.from(compatibilityDialog,'utf16le').toString('base64')
+  const unavailable=()=>promptFailure('DIALOG','Windows 确认窗口未能正常显示或返回结果，未修改 Kettu。请检查 PowerShell 是否可用后重试。')
+  return new Promise((resolve,reject)=>{
+    let visible=false, output='', opening
+    const child=execFile(system('WindowsPowerShell','v1.0','powershell.exe'),
+      ['-NoProfile','-NonInteractive','-STA','-EncodedCommand',encoded], {
+        windowsHide:true,timeout:140000,env:{...process.env,MAGPIE_CONFIRM_TEXT:message,MAGPIE_ALLOW_LABEL:label},
+      },(error,stdout)=>{
+        clearTimeout(opening)
+        if(signal?.aborted) return resolve(false)
+        if(error || !visible) return reject(unavailable())
+        const result=stdout.trim().split(/\s+/).join(' ')
+        if(result==='SHOWN TIMEOUT') return reject(promptFailure('TIMEOUT','确认窗口已超时，未修改 Kettu。'))
+        if(result==='SHOWN DECLINED') return resolve(false)
+        if(result!=='SHOWN ALLOW_ONCE') return reject(unavailable())
+        resolve(true)
+      })
+    opening=setTimeout(()=>{ if(!visible) { reject(unavailable()); child.kill() } },15000)
+    signal?.addEventListener('abort',()=>child.kill(),{once:true})
+    child.stdout.on('data',chunk=>{
+      output+=chunk
+      if(!visible && /^SHOWN\r?\n/.test(output) && !signal?.aborted) {
+        visible=true
+        clearTimeout(opening)
+        shown()
+      }
     })
-  return stdout.trim() === (newer?'ALLOW_ONCE':'6')
+  })
 }
 
 export async function replaceArchive(action, path, ensureClosed = checkClosed, confirm = confirmLocally) {
   return replaceChecked(action,path,ensureClosed,confirm)
 }
 
-async function replaceChecked(action,path,ensureClosed,confirm,trialHash) {
+async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview) {
   if (!['install','restore'].includes(action)) throw Error('不支持的操作')
   const file = await realpath(path)
   if (basename(file) !== 'app.asar' || file.toLowerCase() !== resolve(path).toLowerCase())
@@ -171,12 +235,15 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash) {
   if(trialHash!==undefined) {
     if(action!=='install' || !target.reason || target.hasMarker || !isNewerRelease(target.version) ||
        previous!==trialHash) throw Error('构建已变化，请刷新后重新确认。')
-    await ensureClosed()
+    // The first probe is read-only, so coverage can be shown before exit.
+    // Subsequent retries wait for exit before rebuilding the verified edits.
+    if(!preview) await ensureClosed()
     const data=await readFile(file)
     if(sha(data)!==trialHash) throw Error('检查期间资源已变化。')
     try { trial=prepareTrial(data) }
     catch { throw Object.assign(Error('Kettu '+target.version+' 未通过完整性或模块结构检查，未修改文件。仍可在 Magpie 查看本机额度和用量，Kettu 保留原生显示，等待插件更新。'),{code:'INCOMPATIBLE'}) }
     target=trial.target
+    preview?.(target.features)
   }
   if (target.reason) throw Error(target.reason)
   await ensureClosed()
@@ -255,6 +322,7 @@ async function detect(root) {
   if ((backup || hash !== original) && backup !== original) return {state:'backup',file}
   const state=target.previous.includes(hash)?'upgrade':hash===original?'ready':'installed'
   return {state,file,version,hasBackup:!!backup,hash,
+    ...(!target.experimental && version==='0.1.82'?{features:fullCoverage}:{}),
     ...(target.experimental?{experimental:true,worker:target.worker,
       ...(target.features?{features:target.features,coverage:describe(target.features)}:{})}:{})}
 }
@@ -271,24 +339,49 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
     }
     return result
   }
-  let phase = '', phaseHash, failure
+  let phase = '', phaseHash, failure, features, prompt, deadline, changed
   function show(hash,state,reason) {
+    if(hash!==phaseHash) features=undefined
     phaseHash=hash
     phase=state
     failure=reason
+    deadline=state==='confirming'?Date.now()+120000:undefined
+    changed?.()
+  }
+  function failed(hash,error) {
+    const kind={INCOMPATIBLE:'unsupported',DIALOG:'dialogError',TIMEOUT:'timedOut'}[error.code]
+    show(hash,kind||'blocked',(kind || error.code==='KETTU_RUNNING')?error.message:undefined)
   }
   async function install(info) {
     const {file,hash,state}=info
     const newer=state==='newer'
-    if(newer) show(hash,'checking')
+    if(hash!==phaseHash) show(hash,'')
+    const probe=newer && !features
+    if(probe) show(hash,'checking')
+    // While Kettu stays open, do not hash 150+ MB on every five-second tick.
+    if(newer && !probe && phase==='waiting') await ensureClosed()
     return replaceChecked('install',file,ensureClosed,async (action,path,target)=>{
-      show(hash,'confirming')
-      if (await confirm(action,path,target) !== true) return false
-      show(hash,'installing')
-      return true
-    },newer?hash:undefined)
+      features=target.features
+      const controller=new AbortController()
+      prompt={id:randomUUID(),controller}
+      const shown=()=>show(hash,'confirming')
+      if(confirm===confirmLocally) show(hash,'opening')
+      else shown()
+      try {
+        const allowed=await confirm(action,path,target,shown,controller.signal)
+        if (controller.signal.aborted || allowed!==true) return false
+        show(hash,'installing')
+        return true
+      } finally { prompt=undefined }
+    },newer?hash:undefined,probe?selected=>{features=selected}:undefined)
   }
   return {
+    onChange(fn) { changed=fn },
+    cancelPrompt(id) {
+      if(!prompt || !id || prompt.id!==id || !['opening','confirming'].includes(phase)) return false
+      prompt.controller.abort()
+      return true
+    },
     async status() {
       try {
         const result = await observe()
@@ -296,6 +389,10 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         if (['ready','upgrade','newer'].includes(result.state) && result.hash===phaseHash && phase) {
           result.state=phase
           if(failure) result.reason=failure
+          if(phase==='unsupported') result.features=Object.fromEntries(Object.keys(featureNames).map(k=>[k,false]))
+          else if(features) result.features=features
+          if(prompt) result.promptId=prompt.id
+          if(deadline) result.deadline=deadline
         }
         return result
       } catch { return {state:'unreadable'} }
@@ -322,7 +419,7 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         // backup is still there, require manual reconnection in that case.
         if (hasBackup && (state==='newer' || (state==='ready' && hash!==waiting))) return true
         const installed=await install(info)
-        show(hash,!installed && state==='newer'?'declined':'')
+        show(hash,installed?'':'declined')
         await observe()
         // Do not ask again for the same build, including after cancellation.
         settled=installed?undefined:hash
@@ -337,8 +434,7 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         }
         settled=current
         waiting=undefined
-        if(error.code==='INCOMPATIBLE') show(current,'unsupported',error.message)
-        else show(current,'blocked')
+        failed(current,error)
         return true
       } finally { busy = false }
     },
@@ -357,21 +453,18 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
           waiting=undefined
           try {
             if(!await install(info)) {
-              show(hash,state==='newer'?'declined':'')
+              show(hash,'declined')
               return '已取消，未修改 Kettu。'
             }
           } catch(error) {
-            if(error.code==='INCOMPATIBLE') {
-              show(hash,'unsupported',error.message)
-              return error.message
-            }
-            show(hash,'blocked')
+            failed(hash,error)
+            if(['INCOMPATIBLE','DIALOG','TIMEOUT'].includes(error.code)) return error.message
             throw error
           }
         } else if(!await replaceArchive(action,file,ensureClosed,confirm)) return '已取消，未修改 Kettu。'
         if(action==='restore') lastInstalled=undefined
         settled=waiting=undefined
-        phase = ''
+        show(hash,'')
         if(action==='restore') return '已还原。可重新打开 Kettu。'
         const installed=await observe()
         return installed.coverage?'重新打开 Kettu 后生效。'+installed.coverage:'已启用。重新打开 Kettu，进入「用量 → 套餐限额」。'

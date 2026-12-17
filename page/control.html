@@ -70,6 +70,11 @@ label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--
 .green{color:var(--green)}
 .bad{color:var(--red)}
 .bad:before{background:var(--red)}
+#capabilities{margin:10px 0;font-size:13px;line-height:1.65}
+#capabilities p{margin:4px 0;display:flex;gap:12px;align-items:baseline}
+#capabilities strong{flex:none;min-width:6em}
+#capabilities span{color:var(--text2)}
+#capabilities .pending{color:light-dark(#945100,#ffc16b)}
 #connection{font-size:14px;color:var(--text)}
 #connection.green{color:var(--green);font-weight:600}
 .tabs{position:relative;display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill);flex-wrap:nowrap}
@@ -219,12 +224,16 @@ details[open]>:not(summary){animation:unfold .5s var(--ease) both}
 }
 </style></head>
 <body><main>
-<header><div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.23</p></div></div>
+<header><div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.25</p></div></div>
 <div class="tools"><span class="running waiting" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
-<div class="tools"><button class="primary" id="install" disabled>同步到 Kettu</button><button id="restore" disabled>还原kettu原生用量页</button></div></div>
+<div class="tools"><button id="cancelPrompt" hidden>取消等待</button><button class="primary" id="install" disabled>同步到 Kettu</button><button id="restore" disabled>还原kettu原生用量页</button></div></div>
 <p class="tiny" id="reconnect" role="status"></p>
+<div id="capabilities" hidden>
+<p id="availableLine"><strong id="availableTitle"></strong><span id="availableList"></span></p>
+<p id="missingLine"><strong class="pending">待插件更新</strong><span id="missingList"></span></p>
+</div>
 <div class="tools" role="group" aria-label="用量与额度同步间隔" id="cacheForm">
 <label for="syncSeconds">用量与额度同步间隔</label>
 <input id="syncSeconds" type="number" min="1" max="86400" step="1" required value="15" aria-describedby="cacheHelp"> 秒

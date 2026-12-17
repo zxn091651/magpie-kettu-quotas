@@ -28,7 +28,7 @@ const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=['0.1.80','0.1.81'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
+const anchor=['0.1.80','0.1.81','0.1.82'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
 const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b)\.getState/,'w.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const drift=mutate('package.json',verified.version,trialVersion,broken)
@@ -60,10 +60,15 @@ try {
   await writeFile(join(root,'Kettu.exe'),'marker')
   await writeFile(file,raw)
   const cancel=manager(root,async()=>{
-    assert.equal((await cancel.status()).state,'confirming')
+    const shown=await cancel.status()
+    assert.equal(shown.state,'confirming')
+    assert.equal(shown.features.chart,true)
+    assert.ok(shown.deadline>Date.now())
+    assert.equal(cancel.cancelPrompt('stale'),false)
+    assert.equal(cancel.cancelPrompt(shown.promptId),true)
     assert.deepEqual(await readdir(dir),['app.asar'])
     prompts++
-    return false
+    return true
   },closed)
   assert.equal((await cancel.status()).state,'newer')
   await cancel.firstRun()
@@ -77,10 +82,21 @@ try {
   await swap.firstRun()
   assert.equal(sha(await readFile(file)),sha(drift))
   // Higher-version single-module drift connects the remaining modules and keeps price lookup.
-  const partialApp=manager(root,yes,closed)
+  let stillRunning=true
+  const partialApp=manager(root,yes,async()=>{
+    if(stillRunning) throw Object.assign(Error('running'),{code:'KETTU_RUNNING'})
+  })
+  assert.equal(await partialApp.firstRun(),false)
+  const preview=await partialApp.status()
+  assert.equal(preview.state,'waiting')
+  assert.equal(preview.features.chart,false)
+  assert.equal(preview.features.sessions,true)
+  assert.deepEqual(await readdir(dir),['app.asar'])
+  stillRunning=false
   await partialApp.firstRun()
   const partialInfo=await partialApp.status()
   assert.equal(partialInfo.state,'installed')
+  assert.deepEqual(partialInfo.features,preview.features)
   assert.equal(partialInfo.experimental,true)
   assert.deepEqual(partialInfo.features,{plans:true,android:true,chart:false,today:false,androidUsage:false,sessions:true})
   assert.ok((await priceReader(partialApp)()).models['gpt-6.3-astra'])

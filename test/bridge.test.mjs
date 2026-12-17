@@ -198,7 +198,7 @@ test('cache save works without form submission and wins over an older status pol
   assert.equal(elements.cacheApply.disabled,false)
 })
 
-test('control page reflects verified 0.1.81, partial feature coverage, revocation and unknown version', async()=>{
+test('control page reflects verified 0.1.82, partial feature coverage, revocation and unknown version', async()=>{
   const script=await readFile(new URL('../page/control.js',import.meta.url),'utf8')
   const makeEl=()=>({children:[],style:{setProperty(){}},setAttribute(){},removeAttribute(){},
     replaceChildren(){this.children=[]},append(child){this.children.push(child)},
@@ -217,7 +217,7 @@ test('control page reflects verified 0.1.81, partial feature coverage, revocatio
       android:false,androidUsage:false,...prefs},
     adapter,
   })
-  context.draw(base({state:'installed',version:'0.1.81',file:'D:\\Kettu\\resources\\app.asar'}))
+  context.draw(base({state:'installed',version:'0.1.82',file:'D:\\Kettu\\resources\\app.asar'}))
   assert.equal(elements.androidUsage.disabled,false)
   assert.match(elements.syncInfo.textContent,/远程汇总随桌面 Kettu 在线更新/)
   assert.match(elements.status.textContent,/同步 1 项/)
@@ -226,7 +226,12 @@ test('control page reflects verified 0.1.81, partial feature coverage, revocatio
     features:{plans:false,sessions:true,chart:false,today:false,android:false,androidUsage:false},
     coverage:'本次接入支持聊天栏与侧栏额度。以下功能保留原生显示，等待插件更新：套餐卡与重置列表、用量图表与远程对照。'}
   context.draw(base(partial,{android:false,androidUsage:false}))
-  assert.equal(elements.reconnect.textContent,partial.coverage)
+  assert.match(elements.connection.textContent,/已部分接入/)
+  assert.match(elements.reconnect.textContent,/等待插件更新/)
+  assert.equal(elements.availableTitle.textContent,'已接入功能')
+  assert.equal(elements.availableList.textContent,'聊天栏与侧栏额度')
+  assert.match(elements.missingList.textContent,/套餐卡与重置列表/)
+  assert.doesNotMatch(elements.missingList.textContent,/聊天栏/)
   assert.match(elements.chartState.textContent,/原生统计，等待插件更新/)
   assert.match(elements.phoneStatus.textContent,/手机额度暂不可用/)
   assert.match(elements.phoneUsageStatus.textContent,/手机用量暂不可用/)
@@ -239,6 +244,15 @@ test('control page reflects verified 0.1.81, partial feature coverage, revocatio
   assert.equal(elements.android.disabled,false)
   assert.equal(elements.androidUsage.disabled,false)
 
+  for(const [state,label] of Object.entries({waiting:'等待退出',opening:'正在打开',confirming:'等待 Windows 授权',
+    declined:'已取消',timedOut:'确认已超时',dialogError:'窗口异常',installing:'已获授权'})) {
+    context.draw(base({...partial,state,promptId:'only',deadline:Date.now()+118000}))
+    assert.ok(elements.connection.textContent.includes(label))
+    assert.equal(elements.availableTitle.textContent,'可接入功能')
+    assert.equal(elements.cancelPrompt.hidden,!['opening','confirming'].includes(state))
+    assert.equal(elements.install.disabled,!['timedOut','declined','dialogError'].includes(state))
+    if(state==='confirming') assert.match(elements.connection.textContent,/剩余 \d+ 秒/)
+  }
   context.draw(base({state:'unsupported',previousVersion:'0.1.81',reason:'无法识别'}))
   assert.match(elements.reconnect.textContent,/0\.1\.81 → 未知版本/)
   assert.doesNotMatch(elements.reconnect.textContent,/undefined/)
@@ -540,7 +554,9 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
   const opts={dir,port:0,magpieUrl:'http://127.0.0.1:'+upstream.address().port,magpieApiKey:'test-only',
     usageLog:join(dir,'test.jsonl'),usageDb:join(dir,'missing.db')}
   const actions=[]
+  let emit
   const app=await start({...opts,autoConnect:true},{
+    onChange:fn=>{emit=fn},cancelPrompt:id=>id==='current',
     status:async()=>({state:'ready'}), firstRun:async()=>{actions.push('first');return true},
     change:async action=>{actions.push(action);return 'tested'},
   })
@@ -580,6 +596,12 @@ test('gateway, UI authorization, refresh, saved preferences and snapshot file', 
   assert.doesNotMatch(contents,/test-only|alpha/)
   assert.deepEqual(calls,['/v1/magpie/quotas?kept=1','/v1/magpie/quotas?kept=1','/v1/magpie/quotas'])
   const confirmed={...headers,'X-Action-Confirm':'local-dialog'}
+  const initial=await (await fetch(url+'/status',{headers})).json()
+  emit()
+  assert.equal((await fetch(url+'/status?revision='+initial.revision,{headers})).status,200)
+  assert.equal((await fetch(url+'/adapter/cancel?id=current',{method:'POST',headers})).status,403)
+  for(const id of ['stale','current'])
+    assert.equal((await fetch(url+'/adapter/cancel?id='+id,{method:'POST',headers:confirmed})).status,id==='current'?204:409)
   assert.equal((await fetch(url+'/adapter/restore',{method:'POST',headers:confirmed})).status,200)
   // Every successful gateway sync checks for a replaced Kettu build.
   assert.deepEqual(actions,['first','first','first','restore','first'])

@@ -19,7 +19,8 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v81=version==='0.1.81'
+  const v82=version==='0.1.82'
+  const v81=v82||version==='0.1.81'
   const v80=v81||version==='0.1.80'
   const v78=version==='0.1.78'
   const v77=version==='0.1.77'
@@ -65,7 +66,7 @@ try {
       return text.slice(i,j)
     }
     // Reproduce the exact Intl.ListFormat failure with the original footer.
-    const agents=patched.bytes(v80?'out/renderer/assets/agents-CFd4Mfly.js':v78?'out/renderer/assets/agents-pKoz3z6m.js':v77?'out/renderer/assets/agents-BW-_IviV.js':v76?'out/renderer/assets/agents-BemLacYg.js':v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
+    const agents=patched.bytes(v82?'out/renderer/assets/agents-naz1lfv2.js':v80?'out/renderer/assets/agents-CFd4Mfly.js':v78?'out/renderer/assets/agents-pKoz3z6m.js':v77?'out/renderer/assets/agents-BW-_IviV.js':v76?'out/renderer/assets/agents-BemLacYg.js':v75?'out/renderer/assets/agents-DGdyANut.js':v73?'out/renderer/assets/agents-CvbBARXb.js':version==='0.1.72'?'out/renderer/assets/agents-ucX07yYw.js':v71?'out/renderer/assets/agents-BCsY3aMu.js':recent?'out/renderer/assets/agents-DVv87tEW.js':newer?'out/renderer/assets/agents-Bq7wEXL4.js':next?'out/renderer/assets/agents-UCNfk4P4.js':'out/renderer/assets/agents-BU4X4I_z.js').toString()
     const lookup=v80?runInNewContext(part(agents,'function oe(e,t=null)','var Z=')+part(agents,'var Z=','function ')+';oe',{
       A:()=>({byId:{}}),w:{getState:()=>({})},a:e=>e,d:{getState:()=>({settings:{agents:{},addedAgents:[]}})},n:()=>false}):
       runInNewContext(part(agents,v75?'function ie(e,n=null)':'function re(e,n=null)','function Q(e,t)')+(v75?';ie':';re'),{
@@ -378,7 +379,7 @@ try {
     remoteReply=null
     await expectTotal(175) // failed remote must not consume the local gateway copy
     if(v73) {
-      const hostList=patched.bytes(v81?'out/renderer/assets/hosts-hGzez1kb.js':v80?'out/renderer/assets/hosts-C2-N0712.js':v78?'out/renderer/assets/hosts-KI1CSACb.js':v77?'out/renderer/assets/hosts-DJvtxQmO.js':v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
+      const hostList=patched.bytes(v82?'out/renderer/assets/hosts-CuYOuegK.js':v81?'out/renderer/assets/hosts-hGzez1kb.js':v80?'out/renderer/assets/hosts-C2-N0712.js':v78?'out/renderer/assets/hosts-KI1CSACb.js':v77?'out/renderer/assets/hosts-DJvtxQmO.js':v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
       const ast=(await import('../adapter/structure.mjs')).syntax(hostList,true)
       const get=name=>{
         const fn=ast.body.find(n=>n.type==='FunctionDeclaration' && n.id.name===name)
@@ -761,8 +762,8 @@ try {
     // Exercise the injected renderer helpers and the original sidebar model
     // together without starting Electron or using real accounts.
     const base='out/renderer/assets/'
-    const ui=patched.bytes(base+(v81?'index-BOEX_mLX.js':v80?'index-DqxSqZc8.js':v78?'index-DzUMK2WT.js':v77?'index-DXl38wsN.js':v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
-    assert.ok(ui.includes((v78||v80)?'...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider)':v77?'...magpieMeter(magpieAgent??{account:s},y,b,magpieRows,magpieNow,h,z,magpieRoute)':v76?'...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn)':'...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
+    const ui=patched.bytes(base+(v82?'index-C9Z-XKfI.js':v81?'index-BOEX_mLX.js':v80?'index-DqxSqZc8.js':v78?'index-DzUMK2WT.js':v77?'index-DXl38wsN.js':v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
+    assert.ok(ui.includes(v82?'...magpieMeter(magpieAgent,y,x,magpieRows,magpieNow,h,b,magpieProvider)':(v78||v80)?'...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider)':v77?'...magpieMeter(magpieAgent??{account:s},y,b,magpieRows,magpieNow,h,z,magpieRoute)':v76?'...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn)':'...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
     // The injected hook needs the list of hosts with their agents. Its minified
     // neighbours return a selection object, so pin the export, not just a name.
     const hostsHook=ui.match(/=useMagpiePlans\(Q,([\w$]+)\(\)/g).map(s=>s.slice(18,-2))
@@ -773,7 +774,7 @@ try {
     const windowHost=patched.bytes(base+hostModule).toString()
     const listed=windowHost.match(/export\{([^}]*)\}/)[1].split(',').map(s=>s.split(' as ')).find(([,name])=>name===imported)[0]
     assert.match(windowHost.slice(windowHost.indexOf('function '+listed+'()')).split('}function ')[0],/\.map\(\(e,n\)=>\(\{hostId:e,agents:/)
-    const model=patched.bytes(base+(v80?'model-CV-ME6Fo.js':v78?'model-CJ-Uivkz.js':v77?'model-CXaYNtdn.js':v76?'model-CJSJtPdN.js':'model-DjTibvPU.js')).toString()
+    const model=patched.bytes(base+(v82?'model-DITYFMcz.js':v80?'model-CV-ME6Fo.js':v78?'model-CJ-Uivkz.js':v77?'model-CXaYNtdn.js':v76?'model-CJSJtPdN.js':'model-DjTibvPU.js')).toString()
     const {plan,select}=v78||v80 ? runInNewContext(model.slice(model.indexOf('var l=['),model.indexOf('export{'))+
       ';({plan:m,select:T})',{i:()=>'ok',a:items=>items.map(e=>e.item),r:()=>({scope:null}),e:()=>({poolWindows:[],exhaustedSecondary:[]}),t:(a,b)=>b,n:()=>null,o:()=>null,s:x=>x}) :
       v77 ? runInNewContext(model.slice(model.indexOf('var l=['),model.indexOf('export{'))+

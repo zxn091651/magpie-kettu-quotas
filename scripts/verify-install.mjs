@@ -21,6 +21,12 @@ try {
   const other=file+'.magpie-'+(version==='0.1.67'?'0.1.65':'0.1.67')+'.bak'
   console.log('Kettu',version)
   await writeFile(join(home,'Kettu.exe'),'test marker only')
+  for(const [code,state] of [['DIALOG','dialogError'],['TIMEOUT','timedOut']]) {
+    const failed=manager(home,async()=>{throw Object.assign(Error(code),{code})},async()=>{})
+    await failed.firstRun()
+    assert.equal((await failed.status()).state,state)
+    assert.deepEqual(await readdir(join(home,'resources')),['app.asar'])
+  }
   for (const decision of [false, undefined, 'yes', Error('dialog unavailable')]) {
     let prompts=0
     const denied=manager(home,async()=>{

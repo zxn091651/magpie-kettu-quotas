@@ -261,7 +261,7 @@ function remoteView(compare,view) {
 }
 function supportsUsage(adapter,feature) {
   if(adapter.features) return adapter.features[feature]===true
-  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81'].includes(adapter.version)
+  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81','0.1.82'].includes(adapter.version)
 }
 function renderUsage() {
   const all=data.usageStats
@@ -438,33 +438,72 @@ function drawSyncStatus(result) {
     !writtenAt?'等待首次同步':error?'等待更新 · 上次同步 '+new Date(writtenAt).toLocaleTimeString():
     '已启用 · 手机端选择这台电脑或「全部」'
 }
+const capabilityLabels={
+  plans:'套餐卡与重置列表',sessions:'聊天栏与侧栏额度',chart:'用量图表与远程对照',
+  today:'侧栏今日用量',android:'Android 额度',androidUsage:'Android 用量与项目名'
+}
+function connection(link) {
+  const connected=link.state==='installed'
+  const version='Kettu '+(link.version||'未知版本')
+  const features=link.features
+  const names=available=>Object.entries(capabilityLabels).filter(([key])=>features?.[key]===available).map(([,name])=>name)
+  const available=names(true), missing=names(false)
+  const partial=missing.length>0
+  const seconds=Math.max(0,Math.ceil((link.deadline-Date.now())/1000))
+  const retry=['blocked','declined','timedOut','dialogError'].includes(link.state)
+  const links={
+    newer:'检测到 '+version+(link.hasBackup?' · 已还原，自动接入已暂停':' · 等待兼容性检查'),
+    checking:'正在检查 '+version+' 的可用功能 · 尚未修改文件',
+    declined:'已取消接入 '+version+' · 未修改文件',
+    timedOut:'确认已超时 · 未接入 '+version+'，未修改文件',
+    dialogError:'Windows 确认窗口异常 · 未接入 '+version,
+    waiting:'等待退出 '+version+' · 尚未接入',
+    opening:'正在打开 Windows 确认窗口 · 尚未接入',
+    confirming:'等待 Windows 授权 · 尚未接入 '+version+(seconds?' · 剩余 '+seconds+' 秒':''),
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入',
+    installing:'已获授权 · 正在备份和接入，请保持 Kettu 关闭',
+    blocked:'接入未完成 · '+version,
+    ready:'未接入 · 已识别 '+version,
+    installed:(partial?'已部分接入 ':'已接入 ')+version+(link.experimental?'（兼容接入）':' · 在「用量 → 套餐限额」查看'),
+    missing:'未找到 Kettu，请检查安装目录',multiple:'发现多个 Kettu，请在插件选项指定 kettuDir',
+    unsupported:link.reason || '暂不支持此平台，已停止接入',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
+  }
+  const hints={
+    waiting:'请从系统托盘完全退出 Kettu，保持 Magpie 运行。Windows 会弹出确认窗口，允许后自动接入可用功能。',
+    opening:'正在启动「Magpie / Kettu」窗口。若未能打开，页面会提示重试。',
+    confirming:'请在任务栏或用 Alt+Tab 找到「Magpie / Kettu · 接入确认」。看不到窗口时可取消等待，再重新接入。',
+    installing:'显示「已接入」或「已部分接入」后再打开 Kettu。',
+    declined:'Kettu 仍使用原生数据。如需接入，请完全退出 Kettu 后点击「重新接入」。',
+    timedOut:'两分钟内未收到确认。请完全退出 Kettu，点击「重新接入」并在 Windows 窗口中允许。',
+    dialogError:link.reason||'未修改文件。请检查 PowerShell 是否可用后重试。',
+    blocked:link.reason||'请完全退出 Kettu，检查备份及安装目录权限后重新接入。',
+  }
+  el('connection').textContent=links[link.state] || '暂时无法检测'
+  el('connection').className=connected?'green':retry?'bad':''
+  const replaced=link.previousVersion?'检测到 Kettu 资源已更换（'+link.previousVersion+' → '+(link.version||'未知版本')+'）。':''
+  el('reconnect').textContent=connected?
+    (link.experimental?'兼容接入无法保证所有功能正常。':'')+(partial?'其余功能保留原生显示，等待插件更新。':''):
+    replaced+(hints[link.state] || (link.previousVersion?'重新接入前，额度和图表暂时使用 Kettu 原生数据。':''))
+  el('capabilities').hidden=!features
+  const previewOnly=link.state==='unsupported' && !!features
+  el('availableLine').hidden=!available.length && !previewOnly
+  el('availableTitle').textContent=previewOnly?'插件内可用':connected?'已接入功能':'可接入功能'
+  el('availableTitle').className=connected?'green':''
+  el('availableList').textContent=previewOnly?'Magpie 本机额度与用量预览':available.join('、')
+  el('missingLine').hidden=!partial
+  el('missingList').textContent=missing.join('、')
+  el('location').textContent=link.file || '未定位到本机资源文件'
+  el('install').disabled=!connected && !retry && !['ready','upgrade','newer'].includes(link.state)
+  el('install').textContent=connected?'同步到 Kettu':retry||link.state==='upgrade'?'重新接入':
+    ({checking:'正在检查',waiting:'等待退出',opening:'打开窗口中',confirming:'等待确认',installing:'正在接入'})[link.state]||'手动接入'
+  el('cancelPrompt').hidden=!link.promptId || !['opening','confirming'].includes(link.state)
+  el('restore').disabled=!connected && link.state!=='upgrade'
+}
 function draw(next) {
   data=next
   const prefs=data.prefs, link=data.adapter, connected=link.state==='installed'
   const size=data.cards?.length || 0
-  const links={
-    newer:'检测到 Kettu '+link.version+(link.hasBackup?' · 已还原，自动接入已暂停':' · 高于已验证版本，需检查兼容性'),
-    checking:'正在检查 Kettu '+link.version+' 的兼容性 · 尚未修改文件',
-    declined:'未授权接入 Kettu '+link.version+' · 已取消或超时，未修改文件',
-    waiting:link.newer?'检测到新版 Kettu '+link.version+' · 从托盘退出后自动检查兼容性':'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
-    confirming:link.newer?'请在 Windows 中查看 Kettu '+link.version+' 可接入的功能并确认是否允许本次接入':'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入',
-    installing:'正在备份和接入，请稍候再打开 Kettu',
-    blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
-    ready:'未接入 · 已识别 Kettu '+link.version,
-    installed:'已接入 Kettu '+(link.version||'未知版本')+(link.experimental?'（兼容接入）':' · 在「用量 → 套餐限额」查看'),
-    missing:'未找到 Kettu，请检查安装目录',multiple:'发现多个 Kettu，请在插件选项指定 kettuDir',
-    unsupported:link.reason || '暂不支持此平台，已停止接入',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
-  }
-  el('connection').textContent=links[link.state] || '暂时无法检测'
-  el('connection').className=connected?'green':''
-  el('reconnect').textContent=connected && link.experimental?(link.coverage||'兼容接入无法保证所有功能正常'):link.previousVersion?
-    '检测到 Kettu 资源已更换（'+link.previousVersion+' → '+(link.version||'未知版本')+'）。重新接入前，额度和图表暂时使用 Kettu 原生数据。':
-    link.state==='waiting'?'已识别 Kettu '+link.version+'。更新会替换接入文件，请保持 Magpie 运行，确认接入后再打开 Kettu。':''
-  el('location').textContent=link.file || '未定位到本机资源文件'
-  el('install').disabled=!connected && !['ready','upgrade','blocked','newer','declined'].includes(link.state)
-  el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='checking'?'正在检查':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
-  el('restore').disabled=!connected && link.state!=='upgrade'
+  connection(link)
   cacheControls()
   const phoneUsage=connected && supportsUsage(link,'androidUsage')
   const phoneQuota=link.features?.android!==false
@@ -549,10 +588,14 @@ async function sync(path,patch) {
   const headers={'X-UI-Token':uiToken}
   if(adapting) {
     headers['X-Action-Confirm']='local-dialog'
-    notify('请在本机 Windows 确认窗口中操作。确认前，请从托盘退出 Kettu。')
+    notify('正在检查接入条件，请保持 Kettu 完全退出。')
   } else if(path!=='status') notify('')
   if(path!=='status') el('refresh').disabled=true
-  if(path!=='status' && data) document.querySelector('main').inert=true
+  if(path!=='status' && data && !adapting) document.querySelector('main').inert=true
+  if(adapting) {
+    el('install').disabled=el('restore').disabled=true
+    el('cancelPrompt').hidden=true
+  }
   try {
     const conditional=path==='status' && !reload && data?.revision!=null && Date.now()-lastFull<15000
     const resp=await fetch('./'+path+(conditional?'?revision='+data.revision:''),{method:path==='status'?'GET':'POST',headers,body:patch?JSON.stringify(patch):undefined,cache:'no-store'})
@@ -617,13 +660,40 @@ el('quick').onclick=e=>{
   }
   save({includeNew:false,exceptions:selected})
 }
+el('cancelPrompt').onclick=async()=>{
+  const id=data?.adapter.promptId
+  if(!id) return
+  try {
+    const resp=await fetch('./adapter/cancel?id='+encodeURIComponent(id),{method:'POST',
+      headers:{'X-UI-Token':uiToken,'X-Action-Confirm':'local-dialog'}})
+    if(!resp.ok && resp.status!==409) throw Error()
+    lastFull=0
+  } catch { notify('未能取消，请检查 Windows 窗口或等待超时。') }
+}
 el('install').onclick=()=>sync(data.adapter.state==='installed'?'refresh':'adapter/install')
 el('restore').onclick=()=>sync('adapter/restore')
 el('refresh').onclick=()=>reload?location.reload():sync('refresh')
 sync('status')
 function poll(){
   setTimeout(async()=>{
-    await sync('status')
+    // Manual installation may keep its POST open until Windows returns.
+    // Keep the current prompt visible without replacing the in-flight action.
+    if(busy==='adapter/install') {
+      const ticket=requestId
+      try {
+        const resp=await fetch('./status',{headers:{'X-UI-Token':uiToken},cache:'no-store'})
+        if(resp.ok) {
+          const result=await resp.json()
+          if(ticket===requestId && busy==='adapter/install' && data) {
+            data.adapter=result.adapter
+            connection(result.adapter)
+          }
+        }
+      } catch { /* The install response remains authoritative. */ }
+    } else {
+      if(data?.adapter.deadline && !busy) connection(data.adapter)
+      await sync('status')
+    }
     poll()
   },reload ? 2500 : 1000)
 }

@@ -25,6 +25,7 @@ export const chartAssets = {
   '0.1.77':{host:'host-scope-BJfJO7c7.js',worker:'worker-4e3ea419.js',sessions:'sessions-CiSQsCYR.js',tray:'tray-shared-nScSTHNU.js'},
   '0.1.78':{host:'host-scope-DEkQUkIb.js',worker:'worker-4e3ea419.js',sessions:'sessions-COse8eiF.js',tray:'tray-shared-Cr7K8umf.js'},
   '0.1.80':{host:'host-scope-DGePaSk1.js',worker:'worker-aa26a7bb.js',sessions:'sessions-FccenSYK.js',tray:'tray-shared-BOBcT5rI.js'},
+  '0.1.82':{host:'host-scope-BEI0Yc99.js',worker:'worker-e9fa1ca4.js',sessions:'sessions-FNQfdZM1.js',tray:'tray-shared-C695hubX.js'},
   '0.1.81':{host:'host-scope-mCvts7dN.js',worker:'worker-ded57e15.js',sessions:'sessions-FccenSYK.js',tray:'tray-shared-BOBcT5rI.js'},
 }
 function sessionLayout(input) {
@@ -37,6 +38,9 @@ function sessionLayout(input) {
     ui.includes('t=ku(),{hasAgent:n,key:r,agent:i,model:a}=yge()')
   const layouts=[['0.1.80','gge'],['0.1.78','Qbe'],['0.1.77','Zbe'],['0.1.76','Wye'],['0.1.75','Vye']]
     .filter(([,fn])=>ui.includes('{hasAgent:n,key:r,agent:i,model:a}='+fn+'()'))
+  if(ui.includes('function mge(){let e=U(e=>e.main),t=U(e=>e.projectPath)') &&
+     ui.includes('function I3(e){let t=Hy(),n=fh(),r=Vy(),') &&
+     ui.includes('t=Tu(),{hasAgent:n,key:r,agent:i,model:a}=mge()')) layouts.push(['0.1.82','mge'])
   if(newer) layouts.push(['0.1.81','yge'])
   if(layouts.length===1) return layouts[0][0]
 }
@@ -200,37 +204,43 @@ function trayMeter78(ui) {
   ui=replace(ui,'agentAccount:o,limitAgentAccount:s,','agentAccount:o,limitAgentAccount:s,magpieProvider,')
   const holding='y=uB(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),'
   ui=replace(ui,holding,holding+'magpieAgent=Qm(e=>n?nh(e,i).byId[n]:null),magpieRows=useMagpieRows(Q,i===null),magpieNow=wu(),')
+  if(v82) return replace(ui,'limits:y??[],holding:x,account:s,model:g,subagent:_',
+    '...magpieMeter(magpieAgent,y,x,magpieRows,magpieNow,h,b,magpieProvider),model:g,subagent:_')
   return replace(ui,'limits:y??[],holding:b,account:s,model:g,subagent:_',
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
 
-function sessionMeter80(ui,v81) {
+function sessionMeter80(ui,v81,v82) {
   // The memoized tray now renders the meter in a separate child. Forward
   // the resolved provider with the model, including pending switches.
   const provider='pn=O?O.provider??null:Ue,'
-  const account=v81?'ie=mh(e=>R?vh(e,k).byId[R]?.account??null:null),ae=Nk(k,R),'
+  const account=v82?'ie=ph(e=>R?_h(e,k).byId[R]?.account??null:null),ae=Lk(k,R),':v81?'ie=mh(e=>R?vh(e,k).byId[R]?.account??null:null),ae=Nk(k,R),'
     :'re=lh(e=>z?ph(e,k).byId[z]?.account??null:null),ie=Nk(k,z),'
   if(ui.split(provider).length!==2 || ui.split(account).length!==2 ||
-     !ui.includes('function E3(e,t,n){return e?!!e.provider:'+(v81?'F0':'P0')+'({optimistic:void 0,pendingProvider:t?.pendingProvider,localSwitch:null,sessionProvider:t?.provider??n?.provider})!==null}'))
+     !ui.includes('function '+(v82?'j3':'E3')+'(e,t,n){return e?!!e.provider:'+(v82?'B0':v81?'F0':'P0')+'({optimistic:void 0,pendingProvider:t?.pendingProvider,localSwitch:null,sessionProvider:t?.provider??n?.provider})!==null}'))
     throw new LayoutError('无法确认会话额度的账号或供应商。')
-  if(v81 && !ui.includes('Ue=F0({optimistic:Oe,pendingProvider:e.pendingProvider,localSwitch:Ee,sessionProvider:e.provider})'))
+  if(v81 && !ui.includes('Ue='+(v82?'B0':'F0')+'({optimistic:Oe,pendingProvider:e.pendingProvider,localSwitch:Ee,sessionProvider:e.provider})'))
     throw new LayoutError('无法确认会话供应商切换。')
   const limit=v81?'limitAgentAccount:ie':'limitAgentAccount:re'
   const deps=v81?'e.config,re.account,ie':'e.config,ne.account,re'
-  ui=replace(ui,limit+',activeRunning:$e',limit+',magpieProvider:pn,activeRunning:$e')
-  ui=replace(ui,deps+',$e,Ze,Ye',deps+',pn,$e,Ze,Ye')
+  const running=v82?'Qe':'$e'
+  const flags=v82?',Qe,Xe,Ye':',$e,Ze,Ye'
+  ui=replace(ui,limit+',activeRunning:'+running,limit+',magpieProvider:pn,activeRunning:'+running)
+  ui=replace(ui,deps+flags,deps+',pn'+flags)
   const tray='limitAgentAccount:p,activeRunning:m,starting:h,closed:g,reports:_,direct:v,live:y,estimates:b,limitModel:x,model:S,subagent:C'
   for(const end of ['}){let{t:w}=J(`session`)','})]})}'])
     ui=replace(ui,tray+end,'magpieProvider,'+tray+end)
   ui=replace(ui,'limitAgentAccount:s,activeRunning:c','limitAgentAccount:s,magpieProvider,activeRunning:c')
-  const limits='y=Nk(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),'
-  const agent=v81?'mh(e=>n?vh(e,i).byId[n]:void 0)':'lh(e=>n?ph(e,i).byId[n]:void 0)'
-  ui=replace(ui,limits,limits+'magpieAgent='+agent+',magpieRows=useMagpieRows(Q,i===null),magpieNow='+(v81?'ku':'Cu')+'(),')
+  const limits=v82?'y=Lk(i,n),x=(0,Q.useMemo)(()=>b(y??[],h),[y,h]),':'y=Nk(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),'
+  const agent=v82?'ph(e=>n?_h(e,i).byId[n]:void 0)':v81?'mh(e=>n?vh(e,i).byId[n]:void 0)':'lh(e=>n?ph(e,i).byId[n]:void 0)'
+  ui=replace(ui,limits,limits+'magpieAgent='+agent+',magpieRows=useMagpieRows(Q,i===null),magpieNow='+(v82?'Tu':v81?'ku':'Cu')+'(),')
+  if(v82) return replace(ui,'limits:y??[],holding:x,account:s,model:g,subagent:_',
+    '...magpieMeter(magpieAgent,y,x,magpieRows,magpieNow,h,b,magpieProvider),model:g,subagent:_')
   return replace(ui,'limits:y??[],holding:b,account:s,model:g,subagent:_',
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
 
-function sessionQuotas(input,edits,{v76,v77,v78,v80,v81}) {
+function sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82}) {
   const dir='out/renderer/assets'
   const matches=Object.keys(input.entry(dir)?.files??{}).filter(name=>/^index-[\w-]+\.js$/.test(name))
   if(matches.length!==1) throw new LayoutError('无法唯一定位 Kettu 主界面。')
@@ -240,7 +250,7 @@ function sessionQuotas(input,edits,{v76,v77,v78,v80,v81}) {
   let ui=input.bytes(path).toString()
   // Keep provider overrides separate from the default account. Limit changes
   // to the meter props, never the state used for steering or sending.
-  if(v80) ui=sessionMeter80(ui,v81)
+  if(v80) ui=sessionMeter80(ui,v81,v82)
   else if(v78) ui=trayMeter78(ui)
   else if(v77) ui=sessionMeter77(ui)
   else if(v76) {
@@ -254,10 +264,10 @@ function sessionQuotas(input,edits,{v76,v77,v78,v80,v81}) {
     ui=replace(ui,'limits:ce??[],holding:Sn,account:oe?.account??null,model:h?v:Ir',
       '...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn),model:h?v:Ir')
   }
-  const provider=v81?'F0':v80?'P0':v78?'z0':v77?'R0':v76?'y2':'b2'
+  const provider=v82?'B0':v81?'F0':v80?'P0':v78?'z0':v77?'R0':v76?'y2':'b2'
   ui=replace(ui,'return{...p,key:m,model:_}}',
     'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:'+provider+'({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
-  const [selection,planner,hosts,scope,now]=v81?['yge','PA','j3','Vy','ku']
+  const [selection,planner,hosts,scope,now]=v82?['mge','LA','I3','Hy','Tu']:v81?['yge','PA','j3','Vy','ku']
     :v80?['gge','PA','j3','zy','Cu']
     :v78?['Qbe','MA','M3','eb','wu']
     :v77?['Zbe','AA','j3','Qy','bu']:v76?['Wye','TA','O6','zy','Pl']:['Vye','DA','k6','Ry','Dl']
@@ -288,7 +298,8 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
   const v70=version==='0.1.70'
   const v77=version==='0.1.77'
   const v78=version==='0.1.78'
-  const v81=version==='0.1.81'
+  const v82=version==='0.1.82'
+  const v81=v82||version==='0.1.81'
   const v80=v81||version==='0.1.80'
   const batched=v77||v78
   const v76=v80||batched||version==='0.1.76'
@@ -559,7 +570,7 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
       }
       `+send)
     if(v75 && !separateSessions) {
-      sessionQuotas(input,edits,{v76,v77,v78,v80,v81})
+      sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82})
       remote=mobileQuotas(remote)
     }
     syntax(remote,false)
@@ -623,7 +634,7 @@ export function trialUsage(input,edits,layout,attempt,allowed) {
     attempt(()=>{
       const candidate={}
       sessionQuotas(input,candidate,{v76:ui!=='0.1.75',v77:ui==='0.1.77',v78:ui==='0.1.78',
-        v80:ui==='0.1.80'||ui==='0.1.81',v81:ui==='0.1.81'})
+        v80:['0.1.80','0.1.81','0.1.82'].includes(ui),v81:ui==='0.1.81'||ui==='0.1.82',v82:ui==='0.1.82'})
       for(const path of Object.keys(candidate)) {
         if(Object.hasOwn(edits,path)) throw new LayoutError('主界面与其他模块重叠。')
         if(!features.chart) candidate[path]=replace(candidate[path],'setInterval(load,60000)','setInterval(load,15000)')
