@@ -118,7 +118,8 @@ function account(parent,a,readonly=false) {
   node(text,'small',[a.active?'正在使用':'',a.cached?'缓存':'',a.readAt?duration(a.readAt)+'前':''].filter(Boolean).join(' · '))
   chips(row,a.windows,'a'+a.id)
   const connected=data.adapter.state==='installed'
-  node(row,'span',a.failed?'读取失败':a.visible?(connected?'已选同步':'待接入'):a.checked?'未输出':'未选',a.visible?'badge':'tag')
+  const selected=connected?(data.adapter.features?.plans===false?'已选预览':'已选同步'):'待接入'
+  node(row,'span',a.failed?'读取失败':a.visible?selected:a.checked?'未输出':'未选',a.visible?'badge':'tag')
 }
 function vendorList(groups) {
   const strategy=[]
@@ -258,8 +259,9 @@ function remoteView(compare,view) {
   if(!body.children.length) node(node(body,'tr'),'td','此范围暂无记录').colSpan=columns.length
   el('usageNote').textContent=new Date(at).toLocaleTimeString()+' 更新'
 }
-function supportsDeviceUsage(adapter) {
-  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75','0.1.76','0.1.77','0.1.78','0.1.80'].includes(adapter.version)
+function supportsUsage(adapter,feature) {
+  if(adapter.features) return adapter.features[feature]===true
+  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81'].includes(adapter.version)
 }
 function renderUsage() {
   const all=data.usageStats
@@ -267,11 +269,13 @@ function renderUsage() {
   const target=data.prefs.chartMode
   el('chartMode').value=target
   const adapter=data.adapter
-  const compatible=supportsDeviceUsage(adapter) || adapter.version==='0.1.67'
+  const live=supportsUsage(adapter,'chart')
+  const compatible=live || (!adapter.features && adapter.version==='0.1.67')
   const linked=adapter.state==='installed' && compatible
   el('chartState').textContent=target==='native'?'Kettu 保留原生统计':
+    adapter.features?.chart===false?'图表暂用 Kettu 原生统计，等待插件更新':
     !linked?(compatible?'请先重新接入 Kettu':'需 Windows Kettu'):
-    !all || (target==='smart'&&!all.db)?'统计暂不可用，保留原生数据':supportsDeviceUsage(adapter)?'已生成图表数据 · 打开用量页后跟随同步更新':'此版本 Kettu 每 30 秒读取图表'
+    !all || (target==='smart'&&!all.db)?'统计暂不可用，保留原生数据':live?'已生成图表数据 · 打开用量页后跟随同步更新':'此版本 Kettu 每 30 秒读取图表'
   el('usageRange').hidden=!all
   el('usageBody').hidden=!all
   if(!all) {
@@ -428,8 +432,9 @@ function drawSyncStatus(result) {
   status.textContent=retrying
     ? (writtenAt?'正在重试 · 显示上次额度':'正在连接 Magpie · 自动重试中')
     : error || (cacheFallback ? '已连接 Magpie · 暂用缓存' :
-      writtenAt ? '运行中 · '+(connected?'同步 ':'待接入 ')+(cards?.length || 0)+' 项' : '正在读取 Magpie…')
-  el('phoneStatus').textContent=!prefs.android?'已关闭':!connected?'等待电脑端接入':
+      writtenAt ? '运行中 · '+(connected?(adapter.features?.plans===false?'预览 ':'同步 '):'待接入 ')+(cards?.length || 0)+' 项' : '正在读取 Magpie…')
+  el('phoneStatus').textContent=adapter.features?.android===false?'手机额度暂不可用，等待插件更新':
+    !prefs.android?'已关闭':!connected?'等待电脑端接入':
     !writtenAt?'等待首次同步':error?'等待更新 · 上次同步 '+new Date(writtenAt).toLocaleTimeString():
     '已启用 · 手机端选择这台电脑或「全部」'
 }
@@ -442,26 +447,30 @@ function draw(next) {
     checking:'正在检查 Kettu '+link.version+' 的兼容性 · 尚未修改文件',
     declined:'未授权接入 Kettu '+link.version+' · 已取消或超时，未修改文件',
     waiting:link.newer?'检测到新版 Kettu '+link.version+' · 从托盘退出后自动检查兼容性':'等待 Kettu 退出 · 从托盘退出后会弹出 Windows 确认窗口',
-    confirming:link.newer?'Kettu '+link.version+' 结构检查通过 · 请在 Windows 中选择是否允许本次接入':'等待本机确认 · 选择「是」才会修改 Kettu',
-    upgrade:'检测到旧版接入 · 请从原版备份重新接入 0.5.14',
+    confirming:link.newer?'请在 Windows 中查看 Kettu '+link.version+' 可接入的功能并确认是否允许本次接入':'等待本机确认 · 选择「是」才会修改 Kettu',
+    upgrade:'检测到旧版接入 · 请从原版备份重新接入',
     installing:'正在备份和接入，请稍候再打开 Kettu',
     blocked:'接入未完成，请检查 Windows 确认窗口和安装目录权限后重试',
     ready:'未接入 · 已识别 Kettu '+link.version,
-    installed:'已接入 Kettu '+link.version+(link.experimental?'（兼容接入）':' · 在「用量 → 套餐限额」查看'),
+    installed:'已接入 Kettu '+(link.version||'未知版本')+(link.experimental?'（兼容接入）':' · 在「用量 → 套餐限额」查看'),
     missing:'未找到 Kettu，请检查安装目录',multiple:'发现多个 Kettu，请在插件选项指定 kettuDir',
     unsupported:link.reason || '暂不支持此平台，已停止接入',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
   }
   el('connection').textContent=links[link.state] || '暂时无法检测'
   el('connection').className=connected?'green':''
-  el('reconnect').textContent=connected && link.experimental?'兼容接入无法保证所有功能正常':link.previousVersion?
-    '检测到 Kettu 资源已更换（'+link.previousVersion+' → '+link.version+'）。重新接入前，额度和图表暂时使用 Kettu 原生数据。':
+  el('reconnect').textContent=connected && link.experimental?(link.coverage||'兼容接入无法保证所有功能正常'):link.previousVersion?
+    '检测到 Kettu 资源已更换（'+link.previousVersion+' → '+(link.version||'未知版本')+'）。重新接入前，额度和图表暂时使用 Kettu 原生数据。':
     link.state==='waiting'?'已识别 Kettu '+link.version+'。更新会替换接入文件，请保持 Magpie 运行，确认接入后再打开 Kettu。':''
   el('location').textContent=link.file || '未定位到本机资源文件'
   el('install').disabled=!connected && !['ready','upgrade','blocked','newer','declined'].includes(link.state)
   el('install').textContent=connected?'同步到 Kettu':link.state==='upgrade'?'重新接入':link.state==='checking'?'正在检查':link.state==='waiting'?'等待退出':link.state==='confirming'?'等待确认':link.state==='installing'?'正在接入':'手动接入'
   el('restore').disabled=!connected && link.state!=='upgrade'
   cacheControls()
-  el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+(supportsDeviceUsage(link)?'远程汇总随桌面 Kettu 在线更新，手机在请求时读取最新数据。':'')
+  const phoneUsage=connected && supportsUsage(link,'androidUsage')
+  const phoneQuota=link.features?.android!==false
+  el('syncInfo').textContent='每 '+prefs.syncSeconds+' 秒读取用量和'+(prefs.keptOnly?'已缓存的额度':'最新额度')+'。'+
+    (connected && supportsUsage(link,'chart')?'远程汇总随桌面 Kettu 在线更新。':'')+
+    (phoneUsage && prefs.androidUsage && prefs.chartMode!=='native'?'手机在请求时读取最新用量。':'')
   drawSyncStatus(data)
   el('count').textContent=(data.accounts??0)+' 个账号 · '+allRows().filter(a=>a.checked).length+' 个订阅已选 · 去重前 '+size+' 张卡片'
   el('settingsInfo').textContent='阈值 '+prefs.threshold+' · 窗口 '+prefs.windowSecs+' 秒 · 端口 '+data.port
@@ -472,8 +481,8 @@ function draw(next) {
   el('unit').value=prefs.windowSecs%60===0?'60':'1'
   if(document.activeElement!==el('span')) el('span').value=prefs.windowSecs/Number(el('unit').value)
   for(const key of fields) el(key).checked=prefs[key]
-  el('android').disabled=false
-  const phoneUsage=connected && supportsDeviceUsage(link)
+  // A temporarily unavailable integration must still allow revocation.
+  el('android').disabled=!prefs.android && !phoneQuota
   const canShare= prefs.chartMode!=='native'
   el('androidUsage').disabled=!prefs.androidUsage && (!canShare || !phoneUsage)
   const phone=data.phoneUsage
@@ -481,9 +490,10 @@ function draw(next) {
     phone.all===true && Date.now()-phone.writtenAt<=Math.max(105000,prefs.syncSeconds*1000+45000)
   const phoneStatus=el('phoneUsageStatus')
   phoneStatus.className=ready?'green':''
-  phoneStatus.textContent=!canShare?'请选择智能合并或仅 Magpie':
+  phoneStatus.textContent=link.features?.androidUsage===false?'手机用量暂不可用，等待插件更新':
+    !canShare?'请选择智能合并或仅 Magpie':
     !phoneUsage?'需接入 Windows Kettu':!prefs.androidUsage?
-    (prefs.android?'当前只同步额度，勾选此项才能同步用量':'用量同步已关闭'):
+    (phoneQuota && prefs.android?'当前只同步额度，勾选此项才能同步用量':'用量同步已关闭'):
     !ready?'已勾选，等待有效的本机用量快照':
     '本机提供的网关部分 · 今日 '+phone.tokens.toLocaleString('zh-CN')+' · 90 天 '+phone.ninety.toLocaleString('zh-CN')+' Token · '+new Date(phone.writtenAt).toLocaleTimeString()
   el('phoneHelp').hidden=!ready

@@ -193,4 +193,3 @@ export function discover(modules,main,attempt=fn=>fn()) {
   })
   return layout
 }
-}

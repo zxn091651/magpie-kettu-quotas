@@ -29,28 +29,38 @@ export const chartAssets = {
 }
 function sessionLayout(input) {
   const dir='out/renderer/assets'
-  const names=Object.keys(input.entry(dir).files).filter(n=>/^index-[\w-]+\.js$/.test(n))
+  const names=Object.keys(input.entry(dir)?.files??{}).filter(n=>/^index-[\w-]+\.js$/.test(n))
   if(names.length!==1) return
   const ui=input.bytes(dir+'/'+names[0]).toString()
   const newer=ui.includes('function yge(){let e=U(e=>e.main),t=U(e=>e.projectPath)') &&
     ui.includes('function j3(e){let t=Vy(),n=ph(),r=By(),') &&
     ui.includes('t=ku(),{hasAgent:n,key:r,agent:i,model:a}=yge()')
-  const previous=ui.includes('{hasAgent:n,key:r,agent:i,model:a}=gge()')
-  if(newer!==previous) return newer?'0.1.81':'0.1.80'
+  const layouts=[['0.1.80','gge'],['0.1.78','Qbe'],['0.1.77','Zbe'],['0.1.76','Wye'],['0.1.75','Vye']]
+    .filter(([,fn])=>ui.includes('{hasAgent:n,key:r,agent:i,model:a}='+fn+'()'))
+  if(newer) layouts.push(['0.1.81','yge'])
+  if(layouts.length===1) return layouts[0][0]
 }
 
-export function trialAssets(input) {
-  const renderer='out/renderer/assets/', chunks='out/main/chunks/'
+function priceWorker(input) {
+  const dir='out/main/chunks'
+  const names=Object.keys(input.entry(dir)?.files??{}).filter(name=>
+    /^worker-[\w-]+\.js$/.test(name) && input.bytes(dir+'/'+name).includes('var prices_default ='))
+  if(names.length!==1) throw new LayoutError('无法唯一识别用量价格表。')
+  return names[0]
+}
+
+export function trialAssets(input,withSessions=true) {
+  const renderer='out/renderer/assets/'
   const read=name=>input.bytes(renderer+name).toString()
-  function unique(dir,pattern,check=()=>true) {
-    const hits=Object.keys(input.entry(dir.slice(0,-1))?.files??{}).filter(n=>pattern.test(n) && check(n))
+  function unique(dir,pattern) {
+    const hits=Object.keys(input.entry(dir.slice(0,-1))?.files??{}).filter(n=>pattern.test(n))
     if(hits.length!==1) throw new LayoutError('无法唯一识别用量资源。')
     return hits[0]
   }
   const host=unique(renderer,/^host-scope-[\w-]+\.js$/)
   const sessions=unique(renderer,/^sessions-[\w-]+\.js$/)
   const tray=unique(renderer,/^tray-shared-[\w-]+\.js$/)
-  const worker=unique(chunks,/^worker-[\w-]+\.js$/,name=>input.bytes(chunks+name).includes('var prices_default ='))
+  const worker=priceWorker(input)
   function binding(name,key) {
     const text=read(name)
     const exports=syntax(text,true).body.filter(n=>n.type==='ExportNamedDeclaration' && !n.source)
@@ -77,7 +87,7 @@ export function trialAssets(input) {
        shared.split('function '+fn+'(e){return e.startsWith(gn)?_n.exec(e)?.[1]??null:null}').length!==2 ||
        !checks.every(s=>code.split(s).length===2))
       throw new LayoutError('用量刷新或电脑归属接口已变化。')
-    return {host,sessions,tray,worker,layout:sessionLayout(input)??'0.1.80'}
+    return {host,sessions,tray,worker,layout:withSessions && sessionLayout(input)==='0.1.81'?'0.1.81':'0.1.80'}
   }
   const newer=code.includes('function V(){return h(m(p.getState()),B.getState().hostFilter)}')
   const v70=code.includes('function B(){return h(m(p.getState()),z.getState().hostFilter)}')
@@ -222,7 +232,7 @@ function sessionMeter80(ui,v81) {
 
 function sessionQuotas(input,edits,{v76,v77,v78,v80,v81}) {
   const dir='out/renderer/assets'
-  const matches=Object.keys(input.entry(dir).files).filter(name=>/^index-[\w-]+\.js$/.test(name))
+  const matches=Object.keys(input.entry(dir)?.files??{}).filter(name=>/^index-[\w-]+\.js$/.test(name))
   if(matches.length!==1) throw new LayoutError('无法唯一定位 Kettu 主界面。')
   const path=dir+'/'+matches[0]
   const shared=source('./native.mjs').split(/^export /m).slice(2,4)
@@ -579,10 +589,12 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
 // neither a renderer sender nor a main-process relay in a desktop-only build.
 export function trialUsage(input,edits,layout,attempt,allowed) {
   const {paths}=layout
-  const assets=attempt(()=>trialAssets(input))
+  // Replay only the original selection. New chart support must not change
+  // the generated quota code or introduce dependencies on skipped modules.
+  const assets=allowed('chart') && paths.usage ? attempt(()=>trialAssets(input,false)) : undefined
   const version=assets?.layout
   const features={plans:!!layout.panel,android:!!paths.remote,chart:false,today:false,androidUsage:false,sessions:false}
-  if(assets && paths.usage && allowed('chart')) {
+  if(assets) {
     const withPhone=paths.remote && allowed('androidUsage')
     for(const desktopOnly of withPhone?[false,true]:[true]) {
       const candidate={...edits}
@@ -606,13 +618,12 @@ export function trialUsage(input,edits,layout,attempt,allowed) {
     for(const path of [paths.main,paths.remote].filter(Boolean))
       edits[path]=replace(edits[path],'age > 105000','age > '+lifetime('data'))
   }
-  const modern=['0.1.80','0.1.81'].includes(version) || !version
-  const ui=modern?sessionLayout(input):version
-  if(allowed('sessions') && ['0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81'].includes(ui)) {
+  const ui=allowed('sessions') && sessionLayout(input)
+  if(ui) {
     attempt(()=>{
       const candidate={}
       sessionQuotas(input,candidate,{v76:ui!=='0.1.75',v77:ui==='0.1.77',v78:ui==='0.1.78',
-        v80:modern,v81:ui==='0.1.81'})
+        v80:ui==='0.1.80'||ui==='0.1.81',v81:ui==='0.1.81'})
       for(const path of Object.keys(candidate)) {
         if(Object.hasOwn(edits,path)) throw new LayoutError('主界面与其他模块重叠。')
         if(!features.chart) candidate[path]=replace(candidate[path],'setInterval(load,60000)','setInterval(load,15000)')
@@ -621,7 +632,7 @@ export function trialUsage(input,edits,layout,attempt,allowed) {
       features.sessions=true
     })
   }
-  if(paths.remote && ['0.1.75','0.1.76','0.1.77','0.1.78','0.1.80','0.1.81'].includes(version??ui))
-    edits[paths.remote]=mobileQuotas(edits[paths.remote])
-  return {features,worker:features.chart?assets.worker:undefined}
+  if(paths.remote) edits[paths.remote]=mobileQuotas(edits[paths.remote])
+  // The preview reads the price table as data and never patches its worker.
+  return {features,worker:assets?.worker??attempt(()=>priceWorker(input))}
 }

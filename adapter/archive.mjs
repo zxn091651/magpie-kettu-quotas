@@ -12,6 +12,9 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 // Recognize exact prior outputs, including local 0.6.x builds on rollback.
 // Always rebuild from the matching, verified original, never from these files.
 const builds = [
+  {version:'0.1.81',
+    original:'9ef52921cc114af8645a961e21402b17b259848c3be0707c78e16006ef84278c',
+    adapted:'683e6b5e3907152c7fdae014459444ed7883ec8edbb4fc44ab297d2e6c8f0f49', previous:[]},
   {version:'0.1.80',
     original:'c96b91e5e3201c396860895750f208aed95d2a2ef0175eb489449b20aa152250',
     adapted:'bb83ab675e07aa8bbb159b1ffb3ab461836ac8ab2d0fdce7b937e99a2acdbd89', previous:[]},
@@ -128,7 +131,7 @@ export function archive(buf) {
   if(buf.readUInt32LE(0)!==4 || start>buf.length || start!==16+4*Math.ceil(size/4) ||
       size>32*1024*1024 || buf.readUInt32LE(8)!==start-12) throw Error('ASAR 头无效')
   const tree = JSON.parse(buf.subarray(16,16+size))
-  const entry = path => path.split('/').reduce((dir,k) => dir.files[k], tree)
+  const entry = path => path.split('/').reduce((dir,k) => dir?.files?.[k], tree)
   const bytes = path => {
     const info = entry(path)
     const offset = start + Number(info?.offset)
