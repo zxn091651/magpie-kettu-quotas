@@ -19,7 +19,8 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v80=version==='0.1.80'
+  const v81=version==='0.1.81'
+  const v80=v81||version==='0.1.80'
   const v78=version==='0.1.78'
   const v77=version==='0.1.77'
   const batched=v78||v77
@@ -377,7 +378,7 @@ try {
     remoteReply=null
     await expectTotal(175) // failed remote must not consume the local gateway copy
     if(v73) {
-      const hostList=patched.bytes(v80?'out/renderer/assets/hosts-C2-N0712.js':v78?'out/renderer/assets/hosts-KI1CSACb.js':v77?'out/renderer/assets/hosts-DJvtxQmO.js':v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
+      const hostList=patched.bytes(v81?'out/renderer/assets/hosts-hGzez1kb.js':v80?'out/renderer/assets/hosts-C2-N0712.js':v78?'out/renderer/assets/hosts-KI1CSACb.js':v77?'out/renderer/assets/hosts-DJvtxQmO.js':v76?'out/renderer/assets/hosts-5kcLrvsb.js':v75?'out/renderer/assets/hosts-BC4tIiCH.js':'out/renderer/assets/hosts-Dluv0aoS.js').toString()
       const ast=(await import('../adapter/structure.mjs')).syntax(hostList,true)
       const get=name=>{
         const fn=ast.body.find(n=>n.type==='FunctionDeclaration' && n.id.name===name)
@@ -760,7 +761,7 @@ try {
     // Exercise the injected renderer helpers and the original sidebar model
     // together without starting Electron or using real accounts.
     const base='out/renderer/assets/'
-    const ui=patched.bytes(base+(v80?'index-DqxSqZc8.js':v78?'index-DzUMK2WT.js':v77?'index-DXl38wsN.js':v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
+    const ui=patched.bytes(base+(v81?'index-BOEX_mLX.js':v80?'index-DqxSqZc8.js':v78?'index-DzUMK2WT.js':v77?'index-DXl38wsN.js':v76?'index-B7uerCJd.js':'index-BMpUpAl8.js')).toString()
     assert.ok(ui.includes((v78||v80)?'...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider)':v77?'...magpieMeter(magpieAgent??{account:s},y,b,magpieRows,magpieNow,h,z,magpieRoute)':v76?'...magpieMeter(ae,se,Sn,magpieRows,xn,bn,b,gn)':'...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn)'))
     // The injected hook needs the list of hosts with their agents. Its minified
     // neighbours return a selection object, so pin the export, not just a name.

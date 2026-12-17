@@ -108,8 +108,8 @@ test('ambiguous, missing, incompatible or altered modules never produce an archi
 })
 
 test('only stable releases strictly above the verified range qualify for automatic checks',()=>{
-  for(const version of ['0.1.81','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
-  for(const version of ['0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.80-beta.1','1.2.3-dev',undefined,'bad'])
+  for(const version of ['0.1.82','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
+  for(const version of ['0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
     assert.equal(isNewerRelease(version),false)
 })
 
@@ -123,17 +123,28 @@ test('incompatible structures and same-version repacks block automatic, manual a
     let prompts=0
     const yes=async()=>{prompts++;return true}
     const app=manager(dir,yes,async()=>{})
-    for(const version of ['1.23.456','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.81-beta','0.1.68','0.1.69','0.1.70','0.1.71']) {
-      const raw=pack(fixture(version))
+    const unmatchable=version=>{
+      const files=fixture(version)
+      files[paths.usage]=files[paths.usage].replace('plan-limits-title','renamed-limits-title')
+      files[paths.remote]=files[paths.remote].replace('clearStaleFocusedSessions','renamedFocusedSessions')
+      return pack(files)
+    }
+    const corrupt=pack(fixture('1.23.457'))
+    corrupt[corrupt.length-1]^=1
+    for(const [version,raw,newer] of [
+      ['1.23.456',unmatchable('1.23.456'),true],
+      ['1.23.457',corrupt,true],
+      ...['0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
+        .map(v=>[v,pack(fixture(v)),false]),
+    ]) {
       await writeFile(file,raw)
       const state=await app.status()
-      const newer=version==='1.23.456'
       assert.equal(state.state,newer?'newer':'unsupported')
       assert.equal(state.version,version)
       if(!newer) assert.ok(state.reason.includes(sha(raw).slice(0,16)))
       assert.equal(await app.firstRun(),true)
       for(const action of ['install','restore']) {
-        if(newer && action==='install') assert.match(await app.change(action),/未通过/)
+        if(newer && action==='install') assert.match(await app.change(action),/未通过完整性或模块结构检查/)
         else await assert.rejects(app.change(action),/暂不支持 Kettu|不支持此操作/)
         await assert.rejects(replaceArchive(action,file,async()=>{},yes),/暂不支持 Kettu/)
       }
@@ -141,4 +152,38 @@ test('incompatible structures and same-version repacks block automatic, manual a
       assert.deepEqual(await readdir(join(dir,'resources')),['app.asar'])
       assert.deepEqual(await readFile(file),raw)
     }
+  })
+
+test('newer builds without chart or session assets still connect passing modules and restore cleanly',
+  {skip:process.platform!=='win32'},async t=>{
+    const dir=await mkdtemp(join(tmpdir(),'magpie-partial-'))
+    t.after(()=>rm(dir,{recursive:true,force:true}))
+    const file=join(dir,'resources','app.asar')
+    await mkdir(join(dir,'resources'))
+    await writeFile(join(dir,'Kettu.exe'),'marker')
+    const raw=pack(fixture('1.23.456'))
+    const original=sha(raw)
+    await writeFile(file,raw)
+    const seen=[]
+    const app=manager(dir,async(action,_path,target)=>{
+      seen.push({action,features:target.features})
+      return true
+    },async()=>{})
+    assert.equal((await app.status()).state,'newer')
+    assert.equal(await app.firstRun(),true)
+    assert.equal(seen.length,1)
+    assert.deepEqual(seen[0].features,{plans:true,android:true,chart:false,today:false,androidUsage:false,sessions:false})
+    const installed=await app.status()
+    assert.equal(installed.state,'installed')
+    assert.equal(installed.experimental,true)
+    assert.deepEqual(installed.features,seen[0].features)
+    assert.match(installed.coverage,/套餐卡与重置列表.*Android 额度/)
+    assert.match(installed.coverage,/等待插件更新.*用量图表与远程对照/)
+    const patched=archive(await readFile(file))
+    assert.match(patched.bytes(paths.remote).toString(),/magpieMobileQuotas/)
+    const restarted=manager(dir,async()=>true,async()=>{})
+    assert.equal((await restarted.status()).state,'installed')
+    assert.deepEqual((await restarted.status()).features,seen[0].features)
+    await restarted.change('restore')
+    assert.equal(sha(await readFile(file)),original)
   })

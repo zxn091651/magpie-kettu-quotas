@@ -198,6 +198,52 @@ test('cache save works without form submission and wins over an older status pol
   assert.equal(elements.cacheApply.disabled,false)
 })
 
+test('control page reflects verified 0.1.81, partial feature coverage, revocation and unknown version', async()=>{
+  const script=await readFile(new URL('../page/control.js',import.meta.url),'utf8')
+  const makeEl=()=>({children:[],style:{setProperty(){}},setAttribute(){},removeAttribute(){},
+    replaceChildren(){this.children=[]},append(child){this.children.push(child)},
+    querySelectorAll(){return []},querySelector(){return null},classList:{add(){},remove(){}}})
+  const elements={}
+  const context={document:{currentScript:{dataset:{uiToken:'demo'}},body:makeEl(),
+    createElement:()=>makeEl(),querySelector:()=>makeEl(),querySelectorAll:()=>[],
+    getElementById(id){return elements[id]??=makeEl()}},
+    setTimeout(){},clearTimeout(){},fetch:()=>new Promise(()=>{})}
+  runInNewContext(script,context)
+  const base=(adapter,prefs={})=>({
+    revision:1,writtenAt:Date.now(),accounts:1,cards:[{id:'1'}],groups:[],
+    origin:'http://127.0.0.1:3425',port:43827,usageStatus:'每 15 秒更新',
+    prefs:{mode:'both',threshold:4,reset:'next',windowSecs:300,mask:true,balances:false,
+      includeNew:true,exceptions:[],keptOnly:true,syncSeconds:15,chartMode:'smart',
+      android:false,androidUsage:false,...prefs},
+    adapter,
+  })
+  context.draw(base({state:'installed',version:'0.1.81',file:'D:\\Kettu\\resources\\app.asar'}))
+  assert.equal(elements.androidUsage.disabled,false)
+  assert.match(elements.syncInfo.textContent,/远程汇总随桌面 Kettu 在线更新/)
+  assert.match(elements.status.textContent,/同步 1 项/)
+
+  const partial={state:'installed',version:'9.9.99',experimental:true,
+    features:{plans:false,sessions:true,chart:false,today:false,android:false,androidUsage:false},
+    coverage:'本次接入支持聊天栏与侧栏额度。以下功能保留原生显示，等待插件更新：套餐卡与重置列表、用量图表与远程对照。'}
+  context.draw(base(partial,{android:false,androidUsage:false}))
+  assert.equal(elements.reconnect.textContent,partial.coverage)
+  assert.match(elements.chartState.textContent,/原生统计，等待插件更新/)
+  assert.match(elements.phoneStatus.textContent,/手机额度暂不可用/)
+  assert.match(elements.phoneUsageStatus.textContent,/手机用量暂不可用/)
+  assert.match(elements.status.textContent,/预览 1 项/)
+  assert.equal(elements.android.disabled,true)
+  assert.equal(elements.androidUsage.disabled,true)
+  assert.doesNotMatch(elements.syncInfo.textContent,/远程汇总随桌面 Kettu/)
+  // Existing grants must remain revocable even while a feature is unavailable.
+  context.draw(base(partial,{android:true,androidUsage:true}))
+  assert.equal(elements.android.disabled,false)
+  assert.equal(elements.androidUsage.disabled,false)
+
+  context.draw(base({state:'unsupported',previousVersion:'0.1.81',reason:'无法识别'}))
+  assert.match(elements.reconnect.textContent,/0\.1\.81 → 未知版本/)
+  assert.doesNotMatch(elements.reconnect.textContent,/undefined/)
+})
+
 test('automatic sync switches from cached to fresh requests and writes the new reading', async t => {
   const dir=await mkdtemp(join(tmpdir(),'magpie-sync-'))
   const calls=[]
