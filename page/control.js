@@ -259,7 +259,7 @@ function remoteView(compare,view) {
   el('usageNote').textContent=new Date(at).toLocaleTimeString()+' 更新'
 }
 function supportsDeviceUsage(adapter) {
-  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75','0.1.76'].includes(adapter.version)
+  return adapter.experimental || ['0.1.68','0.1.69','0.1.70','0.1.71','0.1.72','0.1.73','0.1.74','0.1.75','0.1.76','0.1.80'].includes(adapter.version)
 }
 function renderUsage() {
   const all=data.usageStats
