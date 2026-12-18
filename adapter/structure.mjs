@@ -40,8 +40,7 @@ const declarations=body=>body.filter(s=>s.type==='VariableDeclaration').flatMap(
 const call=(n,k)=>n?.type==='CallExpression' && literal(n.arguments[0])===k && id(n.callee)
 const statements=n=>n?.type==='ExpressionStatement' ? n.expression : null
 
-function mainIPC(text) {
-  const root=syntax(text)
+function mainIPC(root) {
   const statement=one(find(root,'ExpressionStatement',s=>call(s.expression,'settings:get')),'主进程设置接口')
   const {callee,arguments:args}=statement.expression
   requireMatch(args.length===3 && args[1].value===0 && args[2].type==='ArrowFunctionExpression' &&
@@ -49,6 +48,31 @@ function mainIPC(text) {
     find(root,'CallExpression',n=>call(n,'settings:update')===id(callee) && n.arguments[1]?.value===1).length===1,'主进程调用约定')
   return {at:statement.end,handle:id(callee)}
 }
+
+function remoteChunk(root,remote) {
+  const part='设备会话分包引用'
+  const path='./'+remote.slice('out/main/'.length)
+  const ref=one(find(root,'Literal',n=>n.value===path),part)
+  const decl=one(declarations(root.body).filter(({init})=>{
+    if(init?.type!=='CallExpression' || init.arguments.length!==2 ||
+       id(init.arguments[0])!=='__dirname' || init.arguments[1]!==ref) return false
+    const fn=init.callee
+    const join=fn.type==='SequenceExpression' && fn.expressions.length===2 &&
+      fn.expressions[0].value===0 ? fn.expressions[1] : fn
+    return Member(join,'join') && id(join.object)
+  }),part)
+  const name=id(decl.id)
+  const host=one(find(root,'NewExpression',n=>id(n.callee)==='UtilityHost' &&
+    literal(prop(n.arguments[0],'label'))==='remote-host'),part)
+  const options=host.arguments[0]
+  // Only the top-level binding and the actual remote host may use this
+  // name. Reject shadowing, reassignment and options that could override it.
+  requireMatch(name && decl.end<host.start && id(prop(options,'modulePath'))===name &&
+    find(root,'Identifier',n=>id(n)===name).length===2 &&
+    options.properties.every(p=>p.type==='Property' && !p.computed) &&
+    ['label','modulePath'].every(k=>options.properties.filter(p=>key(p)===k).length===1),part)
+}
+
 function preloadIPC(text) {
   const {body}=syntax(text)
   const expose=one(body.filter(s=>{
@@ -174,14 +198,12 @@ export function discover(modules,main,attempt=fn=>fn()) {
   const preload=candidates('out/preload/',['exposeInMainWorld','settings:get','device-host:restart'],'预加载模块')
   requireMatch(modules.has(main),'主进程入口')
   const paths={main,preload}
-  const layout={paths,main:mainIPC(modules.get(main)),preload:preloadIPC(modules.get(preload))}
+  const root=syntax(modules.get(main))
+  const layout={paths,main:mainIPC(root),preload:preloadIPC(modules.get(preload))}
   attempt(()=>{
     const remote=candidates('out/main/',['pendingRequests','fromHost','toDevice','clearStaleFocusedSessions'],'设备模块')
     requireMatch(remote!==main,'设备模块边界')
-    if(remote.endsWith('.cjs')) {
-      const ref='(__dirname, "./'+remote.slice('out/main/'.length)+'")'
-      requireMatch(modules.get(main).split(ref).length===2,'设备会话分包引用')
-    }
+    if(remote.endsWith('.cjs')) remoteChunk(root,remote)
     layout.session=deviceSession(modules.get(remote))
     paths.remote=remote
   })

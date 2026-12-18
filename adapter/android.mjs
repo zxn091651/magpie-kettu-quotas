@@ -103,3 +103,22 @@ export function androidQuotaFeed(session, read = readMagpieSnapshot) {
     },
   }
 }
+
+export function currentAndroidRows(session,rows) {
+  // DeviceSession forwards lists and status events synchronously, even while
+  // the next poll is pending. The service replaces cards.json atomically.
+  // Only reuse the exact snapshot authorized by readMagpieSnapshot(true).
+  if (session.state!=='open' || !rows.length || !rows.snapshot) return []
+  try {
+    const {path,stat,writtenAt,maxAge}=rows.snapshot
+    const age=Date.now()-writtenAt
+    if (!Number.isFinite(age) || age < -5000 || age>maxAge) return []
+    const fs=require('node:fs'), {dirname,join}=require('node:path')
+    const current=fs.lstatSync(path)
+    if (!current.isFile() || ['dev','ino','size','mtimeMs','ctimeMs'].some(k=>current[k]!==stat[k])) return []
+    const prefs=join(dirname(path),'preferences.json')
+    const saved=fs.lstatSync(prefs)
+    if (!saved.isFile() || saved.size>131072) return []
+    return JSON.parse(fs.readFileSync(prefs,'utf8')).android===true ? rows : []
+  } catch { return [] }
+}

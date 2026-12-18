@@ -12,6 +12,7 @@ function replace(text,anchor,next) {
 // Exact builds keep deterministic asset paths. A trial must independently
 // identify the same interfaces, including the two minified named exports.
 export const chartAssets = {
+  '0.1.83':{host:'host-scope-BoYVNcUm.js',worker:'worker-56875a7b.cjs',sessions:'sessions-DFB139_t.js',tray:'tray-shared-DKjbBlz_.js'},
   '0.1.67':{host:'host-scope-BjlM_WnR.js',worker:'worker-6078abce.js',sessions:'sessions-LzqcCYRh.js',tray:'tray-shared-DtGWt9z7.js'},
   '0.1.68':{host:'host-scope-B6cRcX0K.js',worker:'worker-80791cb5.js',sessions:'sessions-Cq1kcpvM.js',tray:'tray-shared-BCcWyqOy.js'},
   '0.1.69':{host:'host-scope-CMQJznaY.js',worker:'worker-80791cb5.js',sessions:'sessions-DWPxhOVw.js',tray:'tray-shared-Bevq401k.js'},
@@ -234,8 +235,6 @@ function trayMeter78(ui) {
   ui=replace(ui,'agentAccount:o,limitAgentAccount:s,','agentAccount:o,limitAgentAccount:s,magpieProvider,')
   const holding='y=uB(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),'
   ui=replace(ui,holding,holding+'magpieAgent=Qm(e=>n?nh(e,i).byId[n]:null),magpieRows=useMagpieRows(Q,i===null),magpieNow=wu(),')
-  if(v82) return replace(ui,'limits:y??[],holding:x,account:s,model:g,subagent:_',
-    '...magpieMeter(magpieAgent,y,x,magpieRows,magpieNow,h,b,magpieProvider),model:g,subagent:_')
   return replace(ui,'limits:y??[],holding:b,account:s,model:g,subagent:_',
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
@@ -338,14 +337,19 @@ function sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82,v83}) {
   syntax(edits[path],true)
 }
 
-function mobileQuotas(remote) {
+function mobileQuotas(remote,commonJS) {
   const [choose,,,,,mobile,decorate]=source('./session-quota.mjs').split(/^export /m).slice(1)
   remote=replace(remote,'function androidQuotaFeed(',[choose,mobile,decorate,'function androidQuotaFeed('].join('\n'))
   remote=replace(remote,'const decorate = (agent, extra) => extra?.length\n    ? {...agent,providers:[...(agent.providers || []),...extra]} : agent',
     'const decorate = magpieDecorate')
+  if(commonJS) {
+    remote=replace(remote,'return data.cards',
+      "if(android===true) Object.defineProperty(data.cards,'snapshot',{value:{path,stat,writtenAt:data.writtenAt,maxAge:"+lifetime('data')+"}})\n    return data.cards")
+  }
+  const rows=commonJS?'currentAndroidRows(session,rows)':'rows'
   for(const call of ['const extras = ','previous = '])
     remote=replace(remote,call+'androidProviders([...agents.values()],rows,Date.now())',
-      call+'magpieMobileQuotas([...agents.values()],rows,Date.now())')
+      call+'magpieMobileQuotas([...agents.values()],'+rows+',Date.now())')
   return remote
 }
 
@@ -571,6 +575,13 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
         const selection='background?null:'+store+'.getState().hostFilter??null'
         hooks=replace(hooks,'const selection='+selection,'const selection=sidebar!==undefined?sidebar:'+selection)
         if(v83) {
+          // sr() already owns the global subscription and its cleanup. All
+          // and Online can have identical host IDs but different totals.
+          if(!host.includes('w.subscribe((t,n)=>{t.hostFilter!==n.hostFilter&&e()})') ||
+             !host.includes('if(t===nr&&n===rr)return;let r=nr===null;nr=t,rr=n,!r&&Qn()'))
+            throw new LayoutError('无法确认侧栏的电脑切换订阅。')
+          host=replace(host,'let e=kn(),t=jn(e),n=e.filter(U).map(',
+            'let e=kn(),t=JSON.stringify([w.getState().hostFilter,jn(e)]),n=e.filter(U).map(')
           // "Online" includes this computer and connected peers only.
           // Unattributed gateway calls still belong exclusively to "All".
           hooks=replace(hooks,"const target=all||selection==='this-computer'?null:selection",
@@ -630,7 +641,28 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     const methods=totals?'(method==="usage.summary" || method==="usage.total")':'method==="usage.summary"'
     remote=replace(remote,request,request+'\n...this.device?.kind==="android" && '+methods+' ? {magpieQuery:reqParams} : {},')
     const send='this.toDevice(this.magpieFeed?.project(data) ?? data)'
-    remote=replace(remote,send,`const magpieQuery=data?.type==="response" && this.pendingRequests.get(data.id)?.magpieQuery;
+    if(paths.remote.endsWith('.cjs')) {
+      // The resumable outbox accepts native replies while away. Delivery
+      // through toDevice keeps Kettu's trace and pending-request cleanup.
+      if(!remote.includes('return this.state === "open" || this.state === "away";') ||
+         !remote.includes('this.pendingRequests.delete(msg.id);') ||
+         !remote.includes('const trace = this.traceFor(value);'))
+        throw new LayoutError('无法确认设备会话续传和请求清理。')
+      remote=replace(remote,send,`const magpieQuery=data?.type==="response" && this.pendingRequests.get(data.id)?.magpieQuery;
+      if(magpieQuery) {
+        const pending=this.pendingRequests.get(data.id)
+        const deliver=reply=>{
+          if(this.pendingRequests.get(data.id)!==pending || pending.magpieQuery!==magpieQuery) return
+          if(this.state==="open") this.toDevice(reply)
+          else if(this.state==="away" && this.resumable) this.toDevice(data)
+        }
+        if(this.state!=="open") return deliver(data)
+        void magpieAndroidReply(this,data,magpieQuery,this.pendingRequests.get(data.id).method)
+          .then(deliver,()=>deliver(data)).catch(()=>{})
+        return
+      }
+      `+send)
+    } else remote=replace(remote,send,`const magpieQuery=data?.type==="response" && this.pendingRequests.get(data.id)?.magpieQuery;
       if(magpieQuery) {
         void magpieAndroidReply(this,data,magpieQuery${totals?',this.pendingRequests.get(data.id).method':''}).then(reply=>{
           if(this.state==="open" && this.pendingRequests.get(data.id)?.magpieQuery===magpieQuery) this.toDevice(reply)
@@ -640,7 +672,7 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
       `+send)
     if(v75 && !separateSessions) {
       sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82,v83})
-      remote=mobileQuotas(remote)
+      remote=mobileQuotas(remote,paths.remote.endsWith('.cjs'))
     }
     syntax(remote,false)
     edits[paths.remote]=remote
@@ -712,7 +744,7 @@ export function trialUsage(input,edits,layout,attempt,allowed) {
       features.sessions=true
     })
   }
-  if(paths.remote) edits[paths.remote]=mobileQuotas(edits[paths.remote])
+  if(paths.remote) edits[paths.remote]=mobileQuotas(edits[paths.remote],paths.remote.endsWith('.cjs'))
   // The preview reads the price table as data and never patches its worker.
   return {features,worker:assets?.worker??attempt(()=>priceWorker(input))}
 }

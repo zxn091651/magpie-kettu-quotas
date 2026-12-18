@@ -12,6 +12,11 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 // Recognize exact prior outputs, including local 0.6.x builds on rollback.
 // Always rebuild from the matching, verified original, never from these files.
 const builds = [
+  {version:'0.1.83',
+    original:'14a7a901d8ed8763d19a41cdf18870c0ac23b45836be95badb46a5b9782e6fd1',
+    adapted:null, // Fail closed until the revised output has been measured.
+    // 0.5.25 installed the plan cards only. Restore or rebuild from its backup.
+    previous:['bbe939c55c14fb3d79cb6a09bcd0e9872e96e70fa940e807d99b474bf1d199b3']},
   {version:'0.1.82',
     original:'ffaad6b93df3a36a0d528acd0ceaf9e567589d32aaf5643144e4ec65b72b70be',
     adapted:'5dbae4e41d8dba061cdc414c5652f73520a3f0823d8d15637ba444aab8275e54',
@@ -88,6 +93,7 @@ for(const target of builds) {
 }
 
 export function identify(hash) {
+  if(typeof hash!=='string') return
   return builds.find(b=>b.original===hash || b.adapted===hash || b.previous.includes(hash))
 }
 
@@ -111,8 +117,9 @@ function changes(modules,{paths,panel,session,rings,main,preload}) {
   // for the Magpie host and CLI, including on a Windows checkout with CRLF.
   const source = readFileSync(new URL('./native.mjs', import.meta.url),'utf8').replaceAll('\r\n','\n')
   const [reader, ...renderer] = source.split(/^export /m).slice(1).map(s => s.trim())
-  const mobile = readFileSync(new URL('./android.mjs',import.meta.url),'utf8')
+  const [providers,feed,currentRows] = readFileSync(new URL('./android.mjs',import.meta.url),'utf8')
     .replaceAll('\r\n','\n').split(/^export /m).slice(1).map(s=>s.trim())
+  const mobile = paths.remote?.endsWith('.cjs') ? [providers,feed,currentRows] : [providers,feed]
   const helpers = [reader, ...renderer.slice(0,2), ...mobile].join('\n')
   const ipc='\n'+main.handle+'("magpie:plan-quotas", 0, '+reader+');'
   const expose=preload.api+'.magpieQuotas = () => '+preload.invoke+'("magpie:plan-quotas");\n'
