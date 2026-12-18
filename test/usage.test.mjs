@@ -423,6 +423,19 @@ test('a stale provider selection without bindings must not attach a gateway acco
   assert.equal(rows.length,2)
   assert.deepEqual(rows.map(r=>r.chatAgent),[undefined,undefined])
   for(const id of ['codex','claude-code']) assert.notEqual(hints[id]?.kind,'magpie')
+  // Main sessions accept an explicit default provider without a matching
+  // binding only if its default selection also supplies a nonblank model.
+  const explicit={...orphan.defaultSelection,model:'test-model'}
+  for(const [cfg,expected] of [
+    [{bindings:null,defaultSelection:explicit},false],
+    [{bindings:[],defaultSelection:orphan.defaultSelection},false],
+    [{bindings:[{providerId:'other'}],defaultSelection:{...explicit,model:'  '}},false],
+    [{bindings:[],defaultSelection:explicit},true],
+  ]) {
+    await writeFile(join(dir,'agent-providers.json'),JSON.stringify({version:1,agents:{codex:cfg,'claude-code':cfg}}))
+    const selected=await routeHints(origin,{home,appData:home})
+    for(const id of ['codex','claude-code']) assert.equal(selected[id]?.kind==='magpie',expected)
+  }
 })
 
 test('unbound Claude Code uses its CLI gateway for the chat meter and sidebar',async t=>{

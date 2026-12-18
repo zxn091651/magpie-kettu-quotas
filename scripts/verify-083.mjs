@@ -1,10 +1,10 @@
 // Only invoked by verify.mjs after prepare() has checked both exact hashes.
 // Run the 0.1.83 consumers, not Electron, an entire bundle or real accounts.
 import assert from 'node:assert/strict'
-import {mkdir,writeFile,rm} from 'node:fs/promises'
+import {mkdir,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {runInNewContext} from 'node:vm'
-import {webcrypto} from 'node:crypto'
+import {createHash,webcrypto} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {syntax} from '../adapter/structure.mjs'
 import {routeHints} from '../lib/routes.mjs'
@@ -365,11 +365,15 @@ export async function verifyDevice(patched,paths,home,now) {
   const device=remote.slice(remote.indexOf('var DeviceSession = class'))
   const lib=part(remote,'async function readMagpieSnapshot(','function liveEventSessionId(')
   const listener=part(device,'port.onMessage((data) => {','port.onClose(')
-  const {DeviceSession,bind}=runInNewContext(lib+'\n;({DeviceSession,bind:function(port){this.magpieFeed=androidQuotaFeed(this);'+listener+'}})',{
+  // Observe the real project-label wait so a permission change or disconnect
+  // lands after the chart read but before its asynchronous reply is sent.
+  let labelWaits=0
+  const {DeviceSession,bind,labels}=runInNewContext(lib+'\n;({DeviceSession,labels:magpieNames,bind:function(port){this.magpieFeed=androidQuotaFeed(this);'+listener+'}})',{
     require:id=>id==='node:os'?{homedir:()=>home}:process.getBuiltinModule(id),TextEncoder,Buffer,
     isP2pMessage:none,forbiddenToDevices:none,REMOTE_HOST_ONLY:new Set(),isHostAdminMethod:none,
     isTerminalMethod:none,isDeviceMethod:none,isRemoteDesktopRpcMethod:none,findPlaces:()=>[],
-    isUploadRef:none,isBinary:none,liveEventSessionId:noop,NOTED:{},setTimeout,clearTimeout})
+    isUploadRef:none,isBinary:none,liveEventSessionId:noop,NOTED:{},clearTimeout,
+    setTimeout(fn,ms){if(ms===1400) labelWaits++;return setTimeout(fn,ms)}})
   function session(kind) {
     const out=[],sent=[],port={onMessage:fn=>{port.deliver=fn},send:req=>sent.push(req)}
     const d=Object.assign(Object.create(DeviceSession.prototype),{device:{kind},port,
@@ -394,13 +398,27 @@ export async function verifyDevice(patched,paths,home,now) {
   const query={scope:'computer',from,to,dayStarts:[from,to]}
   const native={days:[],models:[],projects:[],clock:[],first:null,sources:{},agents:[],pricesAsOf:'2026-12-01'}
   const agent={id:'claude-code',harnessId:'claude-code',account:{kind:'gateway'},limits:[]}
-  const save=(name,data)=>writeFile(join(home,'.config','magpie-kettu-quotas',name+'.json'),JSON.stringify(data))
+  const dir=join(home,'.config','magpie-kettu-quotas')
+  // Mirror the service's atomic replacement, including same-size updates.
+  async function save(name,data) {
+    const path=join(dir,name+'.json')
+    await writeFile(path+'.tmp',JSON.stringify(data),{flag:'wx'})
+    // On Windows the previous poll can still have the target open.
+    for(let attempt=0;;attempt++) {
+      try {return await rename(path+'.tmp',path)}
+      catch(error) {
+        if(attempt>=5 || !['EPERM','EBUSY','EACCES'].includes(error.code)) throw error
+        await delay(25)
+      }
+    }
+  }
   const grant=(android,androidUsage)=>save('preferences',{android,androidUsage,androidAll:androidUsage,usage:true,chartMode:'smart'})
   const {snapshot}=report([{provider:'claude',plan:'Pro',user:'private@example.org',balance:'$12',
     windows:[{name:'5 hours',used:12,resetsAt:new Date(now+7200000).toISOString()}]}],{android:true,mask:false},now)
   await save('cards',snapshot)
-  await save('chart-data',{version:2,db:true,mode:'smart',androidUsage:true,androidAll:true,writtenAt:now,
-    buckets:[{q:Math.floor(now/900000),model:'fixture',input:502,output:0,cacheRead:0,cacheWrite:0,cacheWrite1h:0,requests:1,state:'extra',local:true}]})
+  const chart={version:2,db:true,mode:'smart',androidUsage:true,androidAll:true,writtenAt:now,
+    buckets:[{q:Math.floor(now/900000),model:'fixture',input:502,output:0,cacheRead:0,cacheWrite:0,cacheWrite1h:0,requests:1,state:'extra',local:true}]}
+  await save('chart-data',chart)
   const failures=[]
   for(const [quotas,usage] of [[false,false],[false,true],[true,false],[true,true]]) {
     await grant(quotas,usage)
@@ -428,6 +446,25 @@ export async function verifyDevice(patched,paths,home,now) {
         failures.push('revoked quota still sent on agents.list/agent.status (usage='+usage+')')
     } finally {stop()}
   }
+  await grant(true,false)
+  const a=session('android'),b=session('android')
+  try {
+    for(const client of [a,b]) client.request('agents.list',undefined,[agent])
+    const percentages=client=>client.out.flatMap(e=>e.event?.status?.providers?.[0]?.usage?.limits?.[0]?.usedPercent??[])
+    await until(()=>[a,b].every(c=>percentages(c).includes(12)),'two quota readers')
+    const changed=structuredClone(snapshot)
+    changed.cards[0].limits[0].usedPercent=89
+    await save('cards',changed)
+    const status={type:'event',event:{type:'agent.status',status:agent}}
+    for(const client of [a,b]) {
+      client.port.deliver(status)
+      assert.equal(client.out.at(-1).event.status,agent,'old quota replayed after same-size replacement')
+    }
+    a.stop()
+    b.request('agents.list',undefined,[agent])
+    await until(()=>percentages(b).includes(89),'second device refresh independent of disconnected peer')
+    assert.deepEqual(percentages(a),[12])
+  } finally {a.stop();b.stop()}
   await grant(false,false)
   for(const kind of ['desktop','android']) {
     const {out,request,d,stop}=session(kind)
@@ -439,6 +476,47 @@ export async function verifyDevice(patched,paths,home,now) {
       assert.equal(d.resume({},0),true)
       if(d.pendingRequests.has(id)||out.length!==1||out[0].result!==native)
         failures.push(kind+' resume with sharing off: '+out.length+' replies, '+d.pendingRequests.size+' pending')
+    } finally {stop()}
+  }
+  const projectKey=createHash('sha256').update('C:/private/demo83').digest('hex').slice(0,32)
+  let writtenAt=now
+  for(const action of ['normal','revoke','unshared','detach','closed','replaced']) {
+    await grant(false,true)
+    writtenAt+=2
+    await save('chart-data',{...chart,writtenAt,androidProjects:true,
+      buckets:[{...chart.buckets[0],projectKey}]})
+    const {d,out,request,stop}=session('android')
+    try {
+      const before=labelWaits,id=request('usage.summary',query,native)
+      await until(()=>labelWaits>before,'expected pending project labels: '+action)
+      assert.equal(out.length,0)
+      if(action==='revoke') await grant(false,false)
+      if(action==='unshared') await save('chart-data',{...chart,writtenAt:writtenAt+1,androidUsage:false,androidAll:false,androidProjects:false})
+      if(action==='detach') d.detached(d.connection)
+      if(action==='closed') d.state='closed'
+      if(action==='replaced') d.pendingRequests.set(id,{...d.pendingRequests.get(id)})
+      labels.receive({writtenAt,rows:[[projectKey,'demo83']]})
+      if(action==='closed'||action==='replaced') {
+        await delay(30)
+        assert.equal(out.length,0,action+' request must not deliver')
+        continue
+      }
+      await until(()=>out.some(r=>r.id===id),action+' summary missing')
+      assert.equal(out.length,1)
+      const reply=out[0].result
+      assert.doesNotMatch(JSON.stringify(reply),/private|projectKey/)
+      if(action==='normal') {
+        assert.equal(reply.projects[0].project,'demo83')
+        assert.equal(reply.days[0].input,502)
+      } else if(reply!==native) {
+        failures.push(action+' while awaiting labels: received '+reply.days[0]?.input+' extra tokens, project='+reply.projects[0]?.project)
+      }
+      if(action==='detach') assert.equal(d.resume({},0),true)
+      const total=request('usage.total',{from,to},{total:0})
+      await until(()=>out.some(r=>r.id===total),action+' total missing')
+      const actual=out.find(r=>r.id===total).result.total
+      if(actual!==(action==='normal'?502:0)) failures.push(action+' headline: '+actual+' after native fallback')
+      assert.equal(d.pendingRequests.size,0)
     } finally {stop()}
   }
   assert.deepEqual(failures,[])
