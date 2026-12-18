@@ -322,7 +322,7 @@ async function detect(root) {
   if ((backup || hash !== original) && backup !== original) return {state:'backup',file}
   const state=target.previous.includes(hash)?'upgrade':hash===original?'ready':'installed'
   return {state,file,version,hasBackup:!!backup,hash,
-    ...(!target.experimental && version==='0.1.82'?{features:fullCoverage}:{}),
+    ...(!target.experimental && ['0.1.82','0.1.83'].includes(version)?{features:fullCoverage}:{}),
     ...(target.experimental?{experimental:true,worker:target.worker,
       ...(target.features?{features:target.features,coverage:describe(target.features)}:{})}:{})}
 }

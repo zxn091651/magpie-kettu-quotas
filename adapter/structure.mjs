@@ -178,6 +178,10 @@ export function discover(modules,main,attempt=fn=>fn()) {
   attempt(()=>{
     const remote=candidates('out/main/',['pendingRequests','fromHost','toDevice','clearStaleFocusedSessions'],'设备模块')
     requireMatch(remote!==main,'设备模块边界')
+    if(remote.endsWith('.cjs')) {
+      const ref='(__dirname, "./'+remote.slice('out/main/'.length)+'")'
+      requireMatch(modules.get(main).split(ref).length===2,'设备会话分包引用')
+    }
     layout.session=deviceSession(modules.get(remote))
     paths.remote=remote
   })
