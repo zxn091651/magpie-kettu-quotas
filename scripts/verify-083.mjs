@@ -1,7 +1,7 @@
 // Only invoked by verify.mjs after prepare() has checked both exact hashes.
 // Run the 0.1.83 consumers, not Electron, an entire bundle or real accounts.
 import assert from 'node:assert/strict'
-import {mkdir,writeFile,rename,rm} from 'node:fs/promises'
+import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {runInNewContext} from 'node:vm'
 import {createHash,webcrypto} from 'node:crypto'
@@ -361,18 +361,29 @@ export async function verifyScope(patched,paths,now) {
 // and resumable outbox. Only network, binary streams and unrelated RPC families
 // are stubbed. No Android hardware or authentication is involved.
 export async function verifyDevice(patched,paths,home,now) {
+  now=new Date(now).setHours(12,0,0,0) // keep the cache-expiry tests on the same local day
   const remote=patched.bytes(paths.remote).toString(),noop=()=>{},none=()=>false
   const device=remote.slice(remote.indexOf('var DeviceSession = class'))
   const lib=part(remote,'async function readMagpieSnapshot(','function liveEventSessionId(')
   const listener=part(device,'port.onMessage((data) => {','port.onClose(')
   // Observe the real project-label wait so a permission change or disconnect
   // lands after the chart read but before its asynchronous reply is sent.
-  let labelWaits=0
+  let labelWaits=0,clock=now,holdChart
+  class DeviceClock extends Date {static now(){return clock}}
+  const files={...process.getBuiltinModule('node:fs/promises'),async readFile(path,...args){
+    const data=await readFile(path,...args)
+    if(holdChart && path.endsWith('chart-data.json')) {
+      const wait=holdChart
+      holdChart=undefined
+      await wait
+    }
+    return data
+  }}
   const {DeviceSession,bind,labels}=runInNewContext(lib+'\n;({DeviceSession,labels:magpieNames,bind:function(port){this.magpieFeed=androidQuotaFeed(this);'+listener+'}})',{
-    require:id=>id==='node:os'?{homedir:()=>home}:process.getBuiltinModule(id),TextEncoder,Buffer,
+    require:id=>id==='node:os'?{homedir:()=>home}:id==='node:fs/promises'?files:process.getBuiltinModule(id),TextEncoder,Buffer,
     isP2pMessage:none,forbiddenToDevices:none,REMOTE_HOST_ONLY:new Set(),isHostAdminMethod:none,
     isTerminalMethod:none,isDeviceMethod:none,isRemoteDesktopRpcMethod:none,findPlaces:()=>[],
-    isUploadRef:none,isBinary:none,liveEventSessionId:noop,NOTED:{},clearTimeout,
+    isUploadRef:none,isBinary:none,liveEventSessionId:noop,NOTED:{},clearTimeout,Date:DeviceClock,
     setTimeout(fn,ms){if(ms===1400) labelWaits++;return setTimeout(fn,ms)}})
   function session(kind) {
     const out=[],sent=[],port={onMessage:fn=>{port.deliver=fn},send:req=>sent.push(req)}
@@ -480,9 +491,10 @@ export async function verifyDevice(patched,paths,home,now) {
   }
   const projectKey=createHash('sha256').update('C:/private/demo83').digest('hex').slice(0,32)
   let writtenAt=now
-  for(const action of ['normal','revoke','unshared','detach','closed','replaced']) {
+  for(const action of ['normal','revoke','unshared','expire','mode','detach','reconnect','closed','replaced']) {
     await grant(false,true)
     writtenAt+=2
+    clock=writtenAt
     await save('chart-data',{...chart,writtenAt,androidProjects:true,
       buckets:[{...chart.buckets[0],projectKey}]})
     const {d,out,request,stop}=session('android')
@@ -492,7 +504,10 @@ export async function verifyDevice(patched,paths,home,now) {
       assert.equal(out.length,0)
       if(action==='revoke') await grant(false,false)
       if(action==='unshared') await save('chart-data',{...chart,writtenAt:writtenAt+1,androidUsage:false,androidAll:false,androidProjects:false})
-      if(action==='detach') d.detached(d.connection)
+      if(action==='expire') clock+=105001
+      if(action==='mode') await save('preferences',{usage:true,androidUsage:true,androidAll:true,chartMode:'magpie'})
+      if(action==='detach'||action==='reconnect') d.detached(d.connection)
+      if(action==='reconnect') assert.equal(d.resume({},0),true)
       if(action==='closed') d.state='closed'
       if(action==='replaced') d.pendingRequests.set(id,{...d.pendingRequests.get(id)})
       labels.receive({writtenAt,rows:[[projectKey,'demo83']]})
@@ -519,5 +534,51 @@ export async function verifyDevice(patched,paths,home,now) {
       assert.equal(d.pendingRequests.size,0)
     } finally {stop()}
   }
+  // Hold one real chart read after the host reply, then let a newer calendar
+  // complete. Only the newer, actually delivered day may seed usage.total.
+  clock=now
+  await grant(false,true)
+  await save('chart-data',chart)
+  const first=session('android'),other=session('android')
+  const withInput=input=>({...native,days:[{day:0,agentId:'codex',input,output:0,reasoning:0,
+    cacheRead:0,cacheWrite:0,requests:1,turns:1,cost:null,cacheSaved:0,unpricedTokens:input}]})
+  async function response(client,id) {
+    await until(()=>client.out.some(e=>e.id===id),'missing response '+id)
+    const replies=client.out.filter(e=>e.id===id)
+    assert.equal(replies.length,1)
+    assert.doesNotMatch(JSON.stringify(replies),/delivery|preferences\.json|chart-data\.json|mtimeNs|projectKey/)
+    return replies[0].result
+  }
+  const calendar=(client,n)=>response(client,client.request('usage.summary',query,withInput(n)))
+  const total=(client,n)=>response(client,client.request('usage.total',{from,to},{total:n}))
+  const sum=data=>data.days.reduce((n,row)=>n+row.input,0)
+  let release
+  try {
+    holdChart=new Promise(resolve=>{release=resolve})
+    const delayed=first.request('usage.summary',query,withInput(10))
+    await until(()=>!holdChart,'first calendar read')
+    assert.equal(sum(await calendar(first,20)),522)
+    assert.equal(sum(await calendar(other,60)),562)
+    release()
+    await response(first,delayed)
+    assert.equal((await total(first,20)).total,522,'older calendar overwrote delivered day')
+    assert.equal((await total(other,60)).total,562,'two device caches crossed')
+    assert.equal((await total(first,20)).total,20,'headline must be single-use')
+    await calendar(first,30)
+    first.d.detached(first.d.connection)
+    assert.equal(first.d.resume({},0),true)
+    assert.equal((await total(first,30)).total,30,'cache survived a connection change')
+    await calendar(first,40)
+    clock+=30001
+    assert.equal((await total(first,40)).total,40,'expired headline was reused')
+    await calendar(first,50)
+    holdChart=new Promise(resolve=>{release=resolve})
+    const pending=first.request('usage.total',{from,to},{total:50})
+    await until(()=>!holdChart,'headline authorization read')
+    await grant(false,false)
+    release()
+    assert.equal((await response(first,pending)).total,50,'in-flight headline escaped after revocation')
+    assert.equal(first.d.pendingRequests.size+other.d.pendingRequests.size,0)
+  } finally {release?.();first.stop();other.stop()}
   assert.deepEqual(failures,[])
 }
