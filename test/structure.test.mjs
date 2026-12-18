@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { archive, prepare, sha, isNewerRelease } from '../adapter/archive.mjs'
 import { discover } from '../adapter/structure.mjs'
+import { trialUsage } from '../adapter/usage-build.mjs'
 import { manager, replaceArchive } from '../adapter/manage.mjs'
 
 // Synthetic bundles deliberately use unrelated filenames and local symbols.
@@ -107,9 +108,46 @@ test('ambiguous, missing, incompatible or altered modules never produce an archi
   assert.throws(()=>prepare(corrupt))
 })
 
+test('a CommonJS device session must be loaded exactly once from the main entry',()=>{
+  const files=fixture(),remote='out/main/chunks/index-test.cjs'
+  const declare='var remote_host_default = (0, path.join)(__dirname, "./chunks/index-test.cjs");'
+  const load='const host = new UtilityHost({label: "remote-host", modulePath: remote_host_default});'
+  files[remote]=files[paths.remote]
+  delete files[paths.remote]
+  const modules=new Map(Object.entries(files))
+  assert.throws(()=>discover(modules,paths.main),/设备会话分包引用/)
+  modules.set(paths.main,files[paths.main]+declare+load)
+  assert.equal(discover(modules,paths.main).paths.remote,remote)
+  modules.set(paths.main,files[paths.main]+declare+declare.replace('remote_host','other')+load)
+  assert.throws(()=>discover(modules,paths.main),/设备会话分包引用/)
+  // A unique path is not enough if the remote host no longer runs that chunk.
+  modules.set(paths.main,files[paths.main]+declare+load.replace('remote_host','device_host'))
+  assert.throws(()=>discover(modules,paths.main),/设备会话分包引用/)
+})
+
+test('0.1.78 session-only replay keeps its own holding and model selector',()=>{
+  // Minimal archived interface. Parsing this fixture must not depend on any
+  // newer layout flags in the 0.1.80+ wrapper, even when the chart is absent.
+  const ui=`function Qbe(){return{...p,key:m,model:_}}
+    function compact(){let {hasAgent:n,key:r,agent:i,model:a}=Qbe(),s=MA(M3(i?i.hostId:void 0),t)}
+    function popup(){let r=MA(M3(),wu())}
+    function composer(){let fn=k?k.provider??null:Ve,pn=cy(),ae=Qm(e=>ie?nh(e,A).byId[ie]?.account??null:null),Ve=z0({optimistic:ke,pendingProvider:e.pendingProvider,localSwitch:De,sessionProvider:e.provider});
+      return memo({limitAgentAccount:ae,activeRunning:Ze},[e.config,z.account,ae,Ze,Ye,qe,])}
+    function tray({agentWorktree:a,shownError:o,agentId:s,limitAgentId:c,agentName:l,hostId:u,config:d,agentAccount:f,limitAgentAccount:p,}){
+      return (0,$.jsx)(Che,{sessionId:e,agentId:s,limitAgentId:c,agentName:l,hostId:u,config:d,agentAccount:f,limitAgentAccount:p,})}
+    function Che({agentAccount:o,limitAgentAccount:s,}){let y=uB(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),a=0;
+      return meter({limits:y??[],holding:b,account:s,model:g,subagent:_})}`
+  const path='out/renderer/assets/index-test.js'
+  const input=archive(pack({[path]:ui,'out/main/chunks/worker-test.js':'var prices_default = null;'}))
+  const edits={[paths.main]:'if(age > 105000) return []'}
+  const {features}=trialUsage(input,edits,{paths:{main:paths.main}},fn=>fn(),key=>key==='sessions')
+  assert.equal(features.sessions,true)
+  assert.match(edits[path],/magpieMeter\(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider\)/)
+})
+
 test('only stable releases strictly above the verified range qualify for automatic checks',()=>{
-  for(const version of ['0.1.83','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
-  for(const version of ['0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
+  for(const version of ['0.1.84','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
+  for(const version of ['0.1.83','0.1.83-beta.1','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
     assert.equal(isNewerRelease(version),false)
 })
 
@@ -134,7 +172,7 @@ test('incompatible structures and same-version repacks block automatic, manual a
     for(const [version,raw,newer] of [
       ['1.23.456',unmatchable('1.23.456'),true],
       ['1.23.457',corrupt,true],
-      ...['0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
+      ...['0.1.83','0.1.83-beta','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
         .map(v=>[v,pack(fixture(v)),false]),
     ]) {
       await writeFile(file,raw)

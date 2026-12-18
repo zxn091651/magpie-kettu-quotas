@@ -29,6 +29,7 @@
     "page/icon.svg",
     "adapter",
     "scripts/verify.mjs",
+    "scripts/verify-083.mjs",
     "scripts/verify-dialog.mjs",
     "scripts/verify-install.mjs",
     "scripts/verify-trial.mjs",

@@ -381,8 +381,10 @@ test('default endpoints are local hints, never URLs or secrets in output',async 
   assert.deepEqual(await check(),{})
   for(const path of [dir,join(home,'.codex'),join(home,'.claude')]) await mkdir(path,{recursive:true})
   const official={kind:'official'}
+  // 0.1.83 parseAgentProvidersConfig discards a record with no bindings array.
+  const config=selection=>({bindings:selection.kind==='provider'?[{providerId:selection.providerId}]:[],defaultSelection:selection})
   const choice=(codex,claude)=>writeFile(join(dir,'agent-providers.json'),JSON.stringify({version:1,
-    agents:{codex:{defaultSelection:codex},'claude-code':{defaultSelection:claude}}}))
+    agents:{codex:config(codex),'claude-code':config(claude)}}))
   await choice(official,official)
   const cfg=join(home,'.codex','config.toml')
   await writeFile(cfg,'openai_base_url = "http://localhost:3425/v1"\n[model_providers.inactive]\nbase_url="https://other.invalid"')
@@ -403,6 +405,24 @@ test('default endpoints are local hints, never URLs or secrets in output',async 
   const bound=await check()
   assert.equal(bound.codex.kind,'other')
   assert.equal(bound['claude-code'].kind,'magpie')
+})
+
+test('a stale provider selection without bindings must not attach a gateway account',async t=>{
+  const home=await mkdtemp(join(tmpdir(),'quota-orphan-'))
+  t.after(()=>rm(home,{recursive:true,force:true}))
+  const dir=join(home,'Kettu','state'),origin='http://localhost:3425'
+  for(const path of [dir,join(home,'.codex'),join(home,'.claude')]) await mkdir(path,{recursive:true})
+  await writeFile(join(home,'.codex','config.toml'),'openai_base_url="https://other.invalid/v1"')
+  await writeFile(join(home,'.claude','settings.json'),JSON.stringify({env:{ANTHROPIC_BASE_URL:'https://other.invalid'}}))
+  const orphan={defaultSelection:{kind:'provider',providerId:'removed'}}
+  await writeFile(join(dir,'agent-providers.json'),JSON.stringify({version:1,agents:{codex:orphan,'claude-code':orphan}}))
+  await writeFile(join(dir,'providers.json'),JSON.stringify({version:1,providers:[{id:'removed',endpoints:{responses:origin,anthropic:origin}}]}))
+  const hints=await routeHints(origin,{home,appData:home})
+  const raw=['codex','claude'].map(provider=>({provider,user:'reader@example.org',windows:[{name:'5 hours',used:16}]}))
+  const rows=report(raw,{},now,hints).snapshot.cards
+  assert.equal(rows.length,2)
+  assert.deepEqual(rows.map(r=>r.chatAgent),[undefined,undefined])
+  for(const id of ['codex','claude-code']) assert.notEqual(hints[id]?.kind,'magpie')
 })
 
 test('unbound Claude Code uses its CLI gateway for the chat meter and sidebar',async t=>{
