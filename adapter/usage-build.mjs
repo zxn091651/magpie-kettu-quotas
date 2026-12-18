@@ -609,7 +609,7 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     if(!desktopOnly) {
       // Keep Android usage separate from the existing quota permission. Both
       // the saved preference and a fresh chart must grant access.
-      const mobileReader=replace(replace(replace(reader,'return s\n',
+      let mobileReader=replace(replace(replace(reader,'return s\n',
         's.androidAll=s.androidAll===true && prefs.androidAll===true\n    return s\n'),'if(prefs.usage!==true',
         'if(prefs.androidUsage!==true || prefs.usage!==true'),'if(![\'smart\',\'magpie\'].includes(s.mode)',
         'if(s.androidUsage!==true || ![\'smart\',\'magpie\'].includes(s.mode)')
@@ -626,11 +626,31 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     // Keep earlier verified adapter hashes intact. DeviceSession on these
     // builds retains the request method until the response is delivered.
     const totals=v71||v73
+    const resumable=paths.remote.endsWith('.cjs')
+    if(resumable && !totals) throw new LayoutError('无法确认可续传设备的用量请求。')
     let handler='androidUsageReply'
     if(totals) {
       code=replace(code,'androidUsageReply(session,data,query)','androidUsageReply(session,data,query,readSnapshot)')
       code=replace(code,'await readMagpieUsage()', 'await readSnapshot()')
-      code+='\n'+source('./android-total.mjs').replace('export ','')
+      const daily=source('./android-total.mjs').replace('export ','')
+      if(resumable) {
+        // Keep the file identity and consent local to this request. Snapshot
+        // and preference checks in readMagpieUsage still run before merging.
+        mobileReader=replace(mobileReader,'async function load(file,max) {',
+          'let chartStat\n    async function load(file,max) {')
+        mobileReader=replace(mobileReader,'stat=await fs.lstat(path)',
+          "stat=await fs.lstat(path,{bigint:true})\n      if(file==='chart-data.json') chartStat=stat")
+        mobileReader=replace(mobileReader,'return s\n',
+          "if(s.previewOnly || !['smart','magpie'].includes(s.mode)) return null\n"+
+          "    Object.defineProperty(s,'delivery',{value:{root,stat:chartStat,mode:s.mode,all:prefs.androidAll===true,"+
+          "writtenAt:s.writtenAt,maxAge:"+lifetime('s')+"}})\n    return s\n")
+        // Share the existing per-day aggregation, but commit it only after
+        // DeviceSession has accepted the projected calendar for delivery.
+        const parts=daily.split('  return async function reply(')
+        if(parts.length!==2) throw new LayoutError('无法定位设备今日用量聚合。')
+        code+='\n'+source('./android-delivery.mjs').replace('export ','')+'\n'+parts[0]+
+          '  return androidDelivery(project,readSnapshot,now,forDay,pending)\n}\n'
+      } else code+='\n'+daily
       handler='androidWithTotals(androidUsageReply,readMagpieUsage)'
     }
     const marker='var DeviceSession = class'
@@ -641,7 +661,7 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     const methods=totals?'(method==="usage.summary" || method==="usage.total")':'method==="usage.summary"'
     remote=replace(remote,request,request+'\n...this.device?.kind==="android" && '+methods+' ? {magpieQuery:reqParams} : {},')
     const send='this.toDevice(this.magpieFeed?.project(data) ?? data)'
-    if(paths.remote.endsWith('.cjs')) {
+    if(resumable) {
       // The resumable outbox accepts native replies while away. Delivery
       // through toDevice keeps Kettu's trace and pending-request cleanup.
       if(!remote.includes('return this.state === "open" || this.state === "away";') ||
@@ -651,10 +671,10 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
       remote=replace(remote,send,`const magpieQuery=data?.type==="response" && this.pendingRequests.get(data.id)?.magpieQuery;
       if(magpieQuery) {
         const pending=this.pendingRequests.get(data.id)
+        const connection=this.connection
         const deliver=reply=>{
           if(this.pendingRequests.get(data.id)!==pending || pending.magpieQuery!==magpieQuery) return
-          if(this.state==="open") this.toDevice(reply)
-          else if(this.state==="away" && this.resumable) this.toDevice(data)
+          magpieAndroidReply.deliver(this,data,this.connection===connection?reply:data)
         }
         if(this.state!=="open") return deliver(data)
         void magpieAndroidReply(this,data,magpieQuery,this.pendingRequests.get(data.id).method)
