@@ -14,7 +14,7 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 const builds = [
   {version:'0.1.83',
     original:'14a7a901d8ed8763d19a41cdf18870c0ac23b45836be95badb46a5b9782e6fd1',
-    adapted:null, // Fail closed until the revised output has been measured.
+    adapted:'a7295f7c781f9f12197e9df4ee89aa6522d8080ec792f43a791a8ef78c5169ba',
     // 0.5.25 installed the plan cards only. Restore or rebuild from its backup.
     previous:['bbe939c55c14fb3d79cb6a09bcd0e9872e96e70fa940e807d99b474bf1d199b3']},
   {version:'0.1.82',
