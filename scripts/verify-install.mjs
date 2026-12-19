@@ -107,6 +107,16 @@ try {
     assert.equal(declined,1)
     assert.equal(sha(await readFile(file)),oldHash)
     assert.equal(sha(await readFile(backup)),original)
+    // Restoring a partial integration must not require an upgrade first.
+    const restored=manager(home,async action=>action==='restore',async()=>{})
+    assert.equal((await restored.status()).state,'upgrade')
+    await restored.change('restore')
+    assert.equal(sha(await readFile(file)),original)
+    const idle=manager(home,async()=>assert.fail('prompt after restore'),async()=>assert.fail('install after restore'))
+    assert.equal(await idle.firstRun(),true)
+    assert.equal((await idle.status()).state,'ready')
+    assert.equal(sha(await readFile(file)),original)
+    await copyFile(process.argv[3],file)
     const upgrade=manager(home,async()=>true,async()=>{
       if (running) throw Object.assign(Error('running'),{code:'KETTU_RUNNING'})
     })

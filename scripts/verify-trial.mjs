@@ -28,13 +28,15 @@ const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=['0.1.80','0.1.81','0.1.82'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
+const anchor=verified.version==='0.1.83'?'function On(){return S(x(b.getState())':
+  ['0.1.80','0.1.81','0.1.82'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
 const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b)\.getState/,'w.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const drift=mutate('package.json',verified.version,trialVersion,broken)
 const indexFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/renderer/assets').files).find(n=>/^index-[\w-]+\.js$/.test(n))
 const usageFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/renderer/assets').files).find(n=>/^usage-page-[\w-]+\.js$/.test(n))
-const remoteFile='out/main/chunks/'+Object.keys(archive(bytes).entry('out/main/chunks').files).find(n=>archive(bytes).bytes('out/main/chunks/'+n).includes('clearStaleFocusedSessions'))
+const remoteFile='out/main/chunks/'+Object.keys(entry('out/main/chunks').files).find(n=>
+  /\.c?js$/.test(n) && !entry('out/main/chunks/'+n).unpacked && content('out/main/chunks/'+n).includes('clearStaleFocusedSessions'))
 const noSessions=verified.version==='0.1.81'
   ? mutate(indexFile,'function yge(){let e=U(e=>e.main)','function zge(){let e=U(e=>e.main)',drift)
   : mutate(indexFile,'{hasAgent:n,key:r,agent:i,model:a}=','{hasAgent:n,key:r,agent:i,model:x}=',drift)

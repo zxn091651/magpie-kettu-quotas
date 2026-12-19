@@ -31,6 +31,15 @@ test('Magpie entry has no model hooks or Kettu plugin dependency', async () => {
   assert.equal(pkg.magpie.page.service.port,43827)
 })
 
+test('the control page and installation guide display the packaged version',async()=>{
+  const text=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
+  const {version}=JSON.parse(await text('package.json'))
+  const html=await text('page/control.html'),guide=await text('README.md')
+  assert.equal(html.match(/<header>.*?<p>v([^<]+)<\/p>/s)?.[1],version)
+  assert.ok(guide.split(/\r?\n/,1)[0].endsWith(' '+version))
+  assert.equal(guide.match(/「v(\d+\.\d+\.\d+)」/)?.[1],version)
+})
+
 test('both modes, masking, grouping and partial coverage', () => {
   const data=[a,b,{...a,plan:'plus'}]
   const {cards}=snapshot(data,{},now)
