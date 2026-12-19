@@ -14,7 +14,7 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 const builds = [
   {version:'0.1.84',
     original:'aa7691f26239ffa1b803a6b2bf228ba69ce416bb119264d3538d914ec1534229',
-    adapted:null,
+    adapted:'2942666ec9f8373962194131ce6f9a1171a6c976b3d0bf8bb9808f57044c4821',
     // 0.5.26 installed the plan cards and Android quotas only.
     previous:['df08b40829f5cebbad439ab6647937ca2b903ef488ea39414da0a3e45260f2e5']},
   {version:'0.1.83',
