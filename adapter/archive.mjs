@@ -177,7 +177,8 @@ function sources(input,length) {
     if(Number(info.offset)!==offset) throw Error('资源存在空隙或重叠，可能已被修改。')
     const data=input.bytes(path)
     offset+=data.length
-    if(!/^out\/(?:main|preload|renderer)\/.*\.js$/.test(path)) continue
+    if(!/^out\/(?:main|preload|renderer)\/.*\.js$/.test(path) &&
+       !/^out\/main\/chunks\/[\w-]+\.cjs$/.test(path)) continue
     if (['magpie:plan-quotas','magpieNativeRings','magpieFeed','useMagpieQuotas','readMagpieSnapshot',
       'magpieAccountKey','magpieCards','magpieQuotas','androidQuotaFeed','androidProviders'].some(s=>data.includes(s)))
       throw Error('检测到已有额度接入，停止重复适配。')

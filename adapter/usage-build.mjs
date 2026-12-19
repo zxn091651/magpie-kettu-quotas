@@ -27,6 +27,7 @@ export const chartAssets = {
   '0.1.80':{host:'host-scope-DGePaSk1.js',worker:'worker-aa26a7bb.js',sessions:'sessions-FccenSYK.js',tray:'tray-shared-BOBcT5rI.js'},
   '0.1.82':{host:'host-scope-BEI0Yc99.js',worker:'worker-e9fa1ca4.js',sessions:'sessions-FNQfdZM1.js',tray:'tray-shared-C695hubX.js'},
   '0.1.81':{host:'host-scope-mCvts7dN.js',worker:'worker-ded57e15.js',sessions:'sessions-FccenSYK.js',tray:'tray-shared-BOBcT5rI.js'},
+  '0.1.84':{host:'host-scope-BcxogxhW.js',worker:'worker-2f51e255.cjs',sessions:'sessions-d7Nj9Ry2.js',tray:'tray-shared-DDTzn5ZZ.js'},
 }
 function sessionLayout(input) {
   const dir='out/renderer/assets'
@@ -42,13 +43,16 @@ function sessionLayout(input) {
      ui.includes('function I3(e){let t=Hy(),n=fh(),r=Vy(),') &&
      ui.includes('t=Tu(),{hasAgent:n,key:r,agent:i,model:a}=mge()')) layouts.push(['0.1.82','mge'])
   if(newer) layouts.push(['0.1.81','yge'])
+  if(ui.includes('function z_e(){let e=U(e=>e.main),t=U(e=>e.projectPath)') &&
+     ui.includes('function A3(e){let t=By(),n=Ch(),r=zy(),') &&
+     ui.includes('t=Hu(),{hasAgent:n,key:r,agent:i,model:a}=z_e()')) layouts.push(['0.1.84','z_e'])
   if(layouts.length===1) return layouts[0][0]
 }
 
 function priceWorker(input) {
   const dir='out/main/chunks'
   const names=Object.keys(input.entry(dir)?.files??{}).filter(name=>
-    /^worker-[\w-]+\.js$/.test(name) && input.bytes(dir+'/'+name).includes('var prices_default ='))
+    /^worker-[\w-]+\.c?js$/.test(name) && input.bytes(dir+'/'+name).includes('var prices_default ='))
   if(names.length!==1) throw new LayoutError('无法唯一识别用量价格表。')
   return names[0]
 }
@@ -73,6 +77,26 @@ export function trialAssets(input,withSessions=true) {
     return [text,exports[0].local.name]
   }
   const code=read(host)
+  if(code.includes('function jn(){return S(x(b.getState()),V.getState().hostFilter)}')) {
+    const [store,id]=binding(sessions,'Q'), [shared,fn]=binding(tray,'_r')
+    const checks=[
+      'function jn(){return S(x(b.getState()),V.getState().hostFilter)}',
+      'function H(e){return e===null||x(b.getState()).find(t=>t.id===e)?.connection.state===`online`}',
+      'function q(){Ln?Rn=!0:Ln=Wn().finally(',
+      'function Kn(e,t,n,r,i,a){return{dayStarts:n,from:e.from,to:e.to,scope:t,',
+      'async function Wn(){let e=++W,t=G,n=jn(),r=Pn(n),i=n.filter(H);',
+      'function B(e){if(e.length===1)return e[0];let t=e.map(e=>e.first)',
+      'async function Un(e,t){let n=await Promise.allSettled(e.map(t))',
+      'async function qn(e){let t=G,n=In,{page:r}=V.getState();if(!U||!H(e))return;',
+      'Kn as A,L as ne,',
+    ]
+    if(id!=='Y' || store.split('var Y=I()((e,t)=>{let n=()=>{if(Ut.size===0)return;').length!==2 ||
+       store.split('return{byId:{},regeneratingTitles:{},loaded:!1,error:null,setAll(e,t=null,r){').length!==2 ||
+       shared.split('function '+fn+'(e){return e.startsWith(_n)?vn.exec(e)?.[1]??null:null}').length!==2 ||
+       !checks.every(s=>code.split(s).length===2))
+      throw new LayoutError('用量刷新或电脑归属接口已变化。')
+    return {host,sessions,tray,worker,layout:'0.1.84'}
+  }
   if(code.includes('function En(){return S(x(b.getState()),H.getState().hostFilter)}')) {
     const [store,id]=binding(sessions,'Q'), [shared,fn]=binding(tray,'_r')
     const checks=[
@@ -210,27 +234,40 @@ function trayMeter78(ui) {
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
 
-function sessionMeter80(ui,v81,v82) {
+function sessionMeter80(ui,v81,v82,v84) {
   // The memoized tray now renders the meter in a separate child. Forward
   // the resolved provider with the model, including pending switches.
-  const provider='pn=O?O.provider??null:Ue,'
-  const account=v82?'ie=ph(e=>R?_h(e,k).byId[R]?.account??null:null),ae=Lk(k,R),':v81?'ie=mh(e=>R?vh(e,k).byId[R]?.account??null:null),ae=Nk(k,R),'
+  // In 0.1.84 an omitted provider can retain the current route. Only mn
+  // includes both the pending agent switch and the resolved session route.
+  const provider=v84?'pn=O?O.provider===void 0?O.agentId===e.agentId&&!r?He:null:O.provider:null,mn=O?pn:He,'
+    :'pn=O?O.provider??null:Ue,'
+  const account=v84?'R=O?.agentId??(r?null:e.agentId),ie=wh(e=>R?Fh(e,k).byId[R]?.account??null:null),z=Ak(k,R),'
+    :v82?'ie=ph(e=>R?_h(e,k).byId[R]?.account??null:null),ae=Lk(k,R),':v81?'ie=mh(e=>R?vh(e,k).byId[R]?.account??null:null),ae=Nk(k,R),'
     :'re=lh(e=>z?ph(e,k).byId[z]?.account??null:null),ie=Nk(k,z),'
   if(ui.split(provider).length!==2 || ui.split(account).length!==2 ||
-     !ui.includes('function '+(v82?'j3':'E3')+'(e,t,n){return e?!!e.provider:'+(v82?'B0':v81?'F0':'P0')+'({optimistic:void 0,pendingProvider:t?.pendingProvider,localSwitch:null,sessionProvider:t?.provider??n?.provider})!==null}'))
+     !ui.includes('function '+(v84?'T3':v82?'j3':'E3')+'(e,t,n){return e?!!e.provider:'+(v84?'D0':v82?'B0':v81?'F0':'P0')+'({optimistic:void 0,pendingProvider:t?.pendingProvider,localSwitch:null,sessionProvider:t?.provider??n?.provider})!==null}'))
     throw new LayoutError('无法确认会话额度的账号或供应商。')
-  if(v81 && !ui.includes('Ue='+(v82?'B0':'F0')+'({optimistic:Oe,pendingProvider:e.pendingProvider,localSwitch:Ee,sessionProvider:e.provider})'))
+  const resolved=v84?'He=D0({optimistic:De,pendingProvider:e.pendingProvider,localSwitch:Te,sessionProvider:e.provider})'
+    :'Ue='+(v82?'B0':'F0')+'({optimistic:Oe,pendingProvider:e.pendingProvider,localSwitch:Ee,sessionProvider:e.provider})'
+  if(v81 && !ui.includes(resolved))
     throw new LayoutError('无法确认会话供应商切换。')
   const limit=v81?'limitAgentAccount:ie':'limitAgentAccount:re'
   const deps=v81?'e.config,re.account,ie':'e.config,ne.account,re'
-  const running=v82?'Qe':'$e'
-  const flags=v82?',Qe,Xe,Ye':',$e,Ze,Ye'
-  ui=replace(ui,limit+',activeRunning:'+running,limit+',magpieProvider:pn,activeRunning:'+running)
-  ui=replace(ui,deps+flags,deps+',pn'+flags)
+  const running=v84||v82?'Qe':'$e'
+  const flags=v84?',Qe,Xe,Je':v82?',Qe,Xe,Ye':',$e,Ze,Ye'
+  const route=v84?'mn':'pn'
+  ui=replace(ui,limit+',activeRunning:'+running,limit+',magpieProvider:'+route+',activeRunning:'+running)
+  ui=replace(ui,deps+flags,deps+','+route+flags)
   const tray='limitAgentAccount:p,activeRunning:m,starting:h,closed:g,reports:_,direct:v,live:y,estimates:b,limitModel:x,model:S,subagent:C'
   for(const end of ['}){let{t:w}=J(`session`)','})]})}'])
     ui=replace(ui,tray+end,'magpieProvider,'+tray+end)
   ui=replace(ui,'limitAgentAccount:s,activeRunning:c','limitAgentAccount:s,magpieProvider,activeRunning:c')
+  if(v84) {
+    const limits='b=Ak(i,n),x=(0,Q.useMemo)(()=>v(b??[],h),[b,h]),'
+    ui=replace(ui,limits,limits+'magpieAgent=wh(e=>n?Fh(e,i).byId[n]:void 0),magpieRows=useMagpieRows(Q,i===null),magpieNow=Hu(),')
+    return replace(ui,'limits:b??[],holding:x,account:s,model:g,subagent:_',
+      '...magpieMeter(magpieAgent,b,x,magpieRows,magpieNow,h,v,magpieProvider),model:g,subagent:_')
+  }
   const limits=v82?'y=Lk(i,n),x=(0,Q.useMemo)(()=>b(y??[],h),[y,h]),':'y=Nk(i,n),b=(0,Q.useMemo)(()=>x(y??[],h),[y,h]),'
   const agent=v82?'ph(e=>n?_h(e,i).byId[n]:void 0)':v81?'mh(e=>n?vh(e,i).byId[n]:void 0)':'lh(e=>n?ph(e,i).byId[n]:void 0)'
   ui=replace(ui,limits,limits+'magpieAgent='+agent+',magpieRows=useMagpieRows(Q,i===null),magpieNow='+(v82?'Tu':v81?'ku':'Cu')+'(),')
@@ -240,7 +277,7 @@ function sessionMeter80(ui,v81,v82) {
     '...magpieMeter(magpieAgent,y,b,magpieRows,magpieNow,h,x,magpieProvider),model:g,subagent:_')
 }
 
-function sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82}) {
+function sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82,v84}) {
   const dir='out/renderer/assets'
   const matches=Object.keys(input.entry(dir)?.files??{}).filter(name=>/^index-[\w-]+\.js$/.test(name))
   if(matches.length!==1) throw new LayoutError('无法唯一定位 Kettu 主界面。')
@@ -250,7 +287,7 @@ function sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82}) {
   let ui=input.bytes(path).toString()
   // Keep provider overrides separate from the default account. Limit changes
   // to the meter props, never the state used for steering or sending.
-  if(v80) ui=sessionMeter80(ui,v81,v82)
+  if(v80) ui=sessionMeter80(ui,v81,v82,v84)
   else if(v78) ui=trayMeter78(ui)
   else if(v77) ui=sessionMeter77(ui)
   else if(v76) {
@@ -265,9 +302,16 @@ function sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82}) {
       '...magpieMeter(oe,ce,Sn,magpieRows,xn,bn,y,gn),model:h?v:Ir')
   }
   const provider=v82?'B0':v81?'F0':v80?'P0':v78?'z0':v77?'R0':v76?'y2':'b2'
-  ui=replace(ui,'return{...p,key:m,model:_}}',
+  if(v84) {
+    if(!ui.includes('summary:l,threadSession:u,pendingSwitch:d}') ||
+       !ui.includes('let t=Fh(e,p.agent.hostId).byId[p.agent.agentId]'))
+      throw new LayoutError('无法确认侧栏会话与账号。')
+    ui=replace(ui,'return{...p,key:h,model:v}}',
+      'return{...p,key:h,model:v,magpieProvider:d&&(d.provider!==void 0||d.agentId!==(u?.agentId??l?.agentId))?d.provider??null:D0({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
+  } else ui=replace(ui,'return{...p,key:m,model:_}}',
     'return{...p,key:m,model:_,magpieProvider:d?d.provider??null:'+provider+'({pendingProvider:u?.pendingProvider,sessionProvider:u?.provider??l?.provider})}}')
-  const [selection,planner,hosts,scope,now]=v82?['mge','LA','I3','Hy','Tu']:v81?['yge','PA','j3','Vy','ku']
+  const [selection,planner,hosts,scope,now]=v84?['z_e','jA','A3','By','Hu']
+    :v82?['mge','LA','I3','Hy','Tu']:v81?['yge','PA','j3','Vy','ku']
     :v80?['gge','PA','j3','zy','Cu']
     :v78?['Qbe','MA','M3','eb','wu']
     :v77?['Zbe','AA','j3','Qy','bu']:v76?['Wye','TA','O6','zy','Pl']:['Vye','DA','k6','Ry','Dl']
@@ -299,7 +343,8 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
   const v77=version==='0.1.77'
   const v78=version==='0.1.78'
   const v82=version==='0.1.82'
-  const v81=v82||version==='0.1.81'
+  const v84=version==='0.1.84'
+  const v81=v84||v82||version==='0.1.81'
   const v80=v81||version==='0.1.80'
   const batched=v77||v78
   const v76=v80||batched||version==='0.1.76'
@@ -367,24 +412,24 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     preload.api+'.magpieUsage = () => '+preload.invoke+'("magpie:usage-chart");\n'+api)
   let host=input.bytes(hostPath).toString()
   host=replace(host,'try{let n=s?.key===r?s.summary.first:null;',
-    'const selectedHosts=n;try{const mg=await magpieContext(selectedHosts,a);if(e!=='+(v80?'G':v73?'q':'W')+')return;let n=s?.key===r?s.summary.first:null;')
+    'const selectedHosts=n;try{const mg=await magpieContext(selectedHosts,a);if(e!=='+(v84?'W':v80?'G':v73?'q':'W')+')return;let n=s?.key===r?s.summary.first:null;')
   // Bundle symbols are pinned per layout. Replace only complete, unique anchors.
-  const query=(v80?'Vn':v75?'In':v73?'Fn':v71?'jn':newer?'On':'Tn')+'(e,a.scope,t,n?h:null,a.model,a.project)'
+  const query=(v84?'Kn':v80?'Vn':v75?'In':v73?'Fn':v71?'jn':newer?'On':'Tn')+'(e,a.scope,t,n?h:null,a.model,a.project)'
   const rpc=v80?'A':batched?'k':'M'
-  const transport=v80?'Rn(i,async r=>[r,await '+rpc:v75?'Nn(i,async r=>[r,await '+rpc:v73?'Mn(i,async r=>[r,await j':v71?'On(i,async r=>[r,await O':v70?'Tn(i,async r=>[r,await D':newer?'Tn(i,async r=>[r,await v':'Sn(i,async r=>[r,await C'
+  const transport=v84?'Un(i,async r=>[r,await '+rpc:v80?'Rn(i,async r=>[r,await '+rpc:v75?'Nn(i,async r=>[r,await '+rpc:v73?'Mn(i,async r=>[r,await j':v71?'On(i,async r=>[r,await O':v70?'Tn(i,async r=>[r,await D':newer?'Tn(i,async r=>[r,await v':'Sn(i,async r=>[r,await C'
   host=replace(host,'new Map(await '+transport+'(r,`usage.summary`,'+query+')]))',
     'magpieQuery(mg,i,'+query+')')
   host='import{'+(recent?'Q':'X')+' as magpieSessionStore}from"./'+files.sessions+'";import{'+(v80?'_r':batched?'gr':v73?'mr':recent?'ar':newer?'or':'rr')+' as magpieHostOf}from"./'+files.tray+'";\n'+host
   if(v73) {
     // The native per-host cache cannot safely merge a gateway-wide projection.
     // Re-run the complete selected-host query when that cache is invalidated.
-    const incremental=v80?'async function Hn(e){':v75?'async function Ln(e){':'async function In(e){'
-    const state=v80?'let t=K,n=jn,{page:r}=H.getState();':'let t=J,n='+(v75?'En':'Tn')+',{page:r}=W.getState();'
-    host=replace(host,incremental+state,incremental+(v80?'if(W&&U(e)){J();return}':'if(K&&G(e)){X();return}')+state)
+    const incremental=v84?'async function qn(e){':v80?'async function Hn(e){':v75?'async function Ln(e){':'async function In(e){'
+    const state=v84?'let t=G,n=In,{page:r}=V.getState();':v80?'let t=K,n=jn,{page:r}=H.getState();':'let t=J,n='+(v75?'En':'Tn')+',{page:r}=W.getState();'
+    host=replace(host,incremental+state,incremental+(v84?'if(U&&H(e)){q();return}':v80?'if(W&&U(e)){J();return}':'if(K&&G(e)){X();return}')+state)
   }
-  const watch='function '+(v80?'In':v75?'jn':v73?'An':v71?'En':newer?'Cn':'bn')+'(e){'
+  const watch='function '+(v84?'Vn':v80?'In':v75?'jn':v73?'An':v71?'En':newer?'Cn':'bn')+'(e){'
   const refresh='async function '+(v73?'Wn':v71?'Mn':newer?'kn':'En')+'(e){'
-  const open=v80?'if(W=e,!e)return;':v73?'if(K=e,!e)return;':'if(U=e,!e)return;'
+  const open=v84?'if(U=e,!e)return;':v80?'if(W=e,!e)return;':v73?'if(K=e,!e)return;':'if(U=e,!e)return;'
   host=replace(host,watch+open,watch+'magpieWatch(e);'+open)
   if(!v73) host=replace(host,refresh+'let t=K,',refresh+'if(U)return Y();let t=K,')
   let hooks=source('./usage-host.mjs')
@@ -412,6 +457,14 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     hooks=replace(hooks,'if(!snapshot) return null','if(!snapshot || (!background && snapshot.previewOnly)) return null')
     hooks=replace(hooks,'{host,agent:s.agentId}','{host,agent:s.agentId,path:s.projectPath,scratch:s.scratch}')
     hooks=replace(hooks,'...snapshot,owners,buckets,target','...snapshot,owners,buckets,target,peers,links')
+    if(v84) {
+      // The window's online-hosts filter includes this computer. Project
+      // once onto its reply, without claiming offline or unattributed calls.
+      hooks=replace(hooks,"const target=all||selection==='this-computer'?null:selection",
+        "const online=selection==='online-hosts'\n  const target=all||online||selection==='this-computer'?null:selection")
+      hooks=replace(hooks,'if(all || owner?.host===target) buckets.push(b)',
+        'if(all || (online ? owner && hosts.includes(owner.host) : owner?.host===target)) buckets.push(b)')
+    }
     hooks=replace(hooks,'const {summary,info}=magpieSummary(',
       'snapshot={...snapshot,agentKeys:await magpieAgentKeys(native),projectKeys:await magpieProjectKeys(native,snapshot.links,replies)}\n    const {summary,info}=magpieSummary(')
     hooks=replace(hooks,'if(!removed) { buckets.push(b); continue }',
@@ -449,16 +502,17 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     }
     hooks+='\n'+preview+'\n'+polling
     if(v80) {
-      hooks=replace(hooks,'z.getState().hostFilter','H.getState().hostFilter')
-      hooks=replace(hooks,'z.getState().loading','H.getState().loading')
+      const store=v84?'V':'H'
+      hooks=replace(hooks,'z.getState().hostFilter',store+'.getState().hostFilter')
+      hooks=replace(hooks,'z.getState().loading',store+'.getState().loading')
       hooks=replace(hooks,'h(m(p.getState()),null)','S(x(b.getState()),null)')
-      hooks=replace(hooks,'Sn(hosts,async h=>[h,await C(', 'Rn(hosts,async h=>[h,await A(')
+      hooks=replace(hooks,'Sn(hosts,async h=>[h,await C(', (v84?'Un':'Rn')+'(hosts,async h=>[h,await A(')
       hooks=replace(hooks,"await C(host,'usage.summary',query)","await A(host,'usage.summary',query)")
-      hooks=replace(hooks,'replies.set(host,R([','replies.set(host,V([')
-      hooks=replace(hooks,'host!==null && H(host)','host!==null && U(host)')
-      hooks=replace(hooks,'magpieDirty && U && !G &&','magpieDirty && W && !Mn &&')
-      hooks=replace(hooks,'&& V().length','&& En().length')
-      hooks=replace(hooks,'      Y()','      J()')
+      hooks=replace(hooks,'replies.set(host,R([',v84?'replies.set(host,B([':'replies.set(host,V([')
+      if(!v84) hooks=replace(hooks,'host!==null && H(host)','host!==null && U(host)')
+      hooks=replace(hooks,'magpieDirty && U && !G &&',v84?'magpieDirty && U && !Ln &&':'magpieDirty && W && !Mn &&')
+      hooks=replace(hooks,'&& V().length',v84?'&& jn().length':'&& En().length')
+      hooks=replace(hooks,'      Y()',v84?'      q()':'      J()')
     } else if(v70) {
       hooks=replace(hooks,'Sn(hosts,async h=>[h,await C(', 'Tn(hosts,async h=>[h,await D(')
       hooks=replace(hooks,"await C(host,'usage.summary',query)","await D(host,'usage.summary',query)")
@@ -487,20 +541,21 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     if(v76 && options.today!==false) {
       const originalHost=host, originalHooks=hooks
       options.today=!!attempt(()=>{
-        const store=v80?'H':'W'
+        const store=v84?'V':v80?'H':'W'
         const today=batched?'O':'T', addDay=batched?'A':'E'
-        const nav=store+'.setState({today:r.length>0?r.reduce((e,t)=>e+t.total,0):null,todayCost:r.length>0?r.map(e=>e.cost).reduce('+(v80?'$t':'Jt')+'):null})'
+        const nav=store+'.setState({today:r.length>0?r.reduce((e,t)=>e+t.total,0):null,todayCost:r.length>0?r.map(e=>e.cost).reduce('+(v84?'an':v80?'$t':'Jt')+'):null})'
         let sidebar=source('./sidebar.mjs')
         if(v80) {
-          if(!host.includes('function Dn(){return S(x(b.getState()),w.getState().hostFilter)}') ||
-             !host.includes('async function Xn(){let e=++Yn,t=k(Date.now()),n=Dn(),r=n.filter(U)') ||
-             !host.includes('async function Zn(e,t){try{let n=await A(e,`usage.total`,{from:t,to:ne(t,1)})'))
+          const [scope,refresh,sequence,online,total]=v84?['Mn','tr','er','H','nr']:['Dn','Xn','Yn','U','Zn']
+          if(!host.includes('function '+scope+'(){return S(x(b.getState()),w.getState().hostFilter)}') ||
+             !host.includes('async function '+refresh+'(){let e=++'+sequence+',t=k(Date.now()),n='+scope+'(),r=n.filter('+online+')') ||
+             !host.includes('async function '+total+'(e,t){try{let n=await A(e,`usage.total`,{from:t,to:ne(t,1)})'))
             throw new LayoutError('无法确认侧栏的电脑范围或今日用量接口')
           sidebar=replace(sidebar,'C.getState().hostFilter','w.getState().hostFilter')
-          sidebar=replace(sidebar,'Sn().filter(G)','Dn().filter(U)')
+          sidebar=replace(sidebar,'Sn().filter(G)',scope+'().filter('+online+')')
           sidebar=replace(sidebar,'T(Date.now()),to=E(from,1)','k(Date.now()),to=ne(from,1)')
-          sidebar=replace(sidebar,'else void Gn()','else void Xn()')
-          sidebar=sidebar.replaceAll('W.setState(','H.setState(').replaceAll("M(host,'usage.summary',query)","A(host,'usage.summary',query)")
+          sidebar=replace(sidebar,'else void Gn()','else void '+refresh+'()')
+          sidebar=sidebar.replaceAll('W.setState(',store+'.setState(').replaceAll("M(host,'usage.summary',query)","A(host,'usage.summary',query)")
         } else if(!host.includes('function Sn(){return x(b(y.getState()),C.getState().hostFilter)}') ||
            !host.includes('async function Gn(){let e=++Wn,t='+today+'(Date.now()),n=Sn(),r=n.filter(G)') ||
            !host.includes('async function Kn(e,t){try{let n=await '+rpc+'(e,`usage.total`,{from:t,to:'+addDay+'(t,1)})'))
@@ -570,7 +625,7 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
       }
       `+send)
     if(v75 && !separateSessions) {
-      sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82})
+      sessionQuotas(input,edits,{v76,v77,v78,v80,v81,v82,v84})
       remote=mobileQuotas(remote)
     }
     syntax(remote,false)
@@ -580,9 +635,9 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
   edits[hostPath]=host+'\nconst magpiePrices=JSON.parse('+JSON.stringify(JSON.stringify(prices))+');\n'+summary+'\n'+hooks
   // Magpie is a usage series, not a registered agent. Never resolve its name
   // through the agent registry or ask AgentMark for an unavailable SVG.
-  const label=(v78||v80)?'kn':v77?'Tn':v75?'wn':'Cn'
-  const store='let t='+((v78||v80)?'ot':v75?'rt':(version==='0.1.72'||v73)?'nt':recent?'tt':newer?'nt':'rt')+'.getState();'
-  const logo=(v78||v80)?'(0,$.jsx)(qt,{agent:e,size:16})':v75?'(0,$.jsx)(Ut,{agent:e,size:16})':newer?'(0,$.jsx)(Ht,{agent:e,size:16})':'(0,Q.jsx)(Ut,{agent:e,size:16})'
+  const label=v84?'Pn':(v78||v80)?'kn':v77?'Tn':v75?'wn':'Cn'
+  const store='let t='+(v84?'dt':(v78||v80)?'ot':v75?'rt':(version==='0.1.72'||v73)?'nt':recent?'tt':newer?'nt':'rt')+'.getState();'
+  const logo=v84?'(0,$.jsx)(Qt,{agent:e,size:16})':(v78||v80)?'(0,$.jsx)(qt,{agent:e,size:16})':v75?'(0,$.jsx)(Ut,{agent:e,size:16})':newer?'(0,$.jsx)(Ht,{agent:e,size:16})':'(0,Q.jsx)(Ut,{agent:e,size:16})'
   let page=replace(edits[paths.usage],'function '+label+'(e){'+store,
     'function '+label+'(e){if(e==="Magpie")return "Magpie";'+store)
   page=replace(page,'label:'+label+'(e),logo:'+logo,'label:'+label+'(e),logo:e==="Magpie"?null:'+logo)
@@ -634,7 +689,8 @@ export function trialUsage(input,edits,layout,attempt,allowed) {
     attempt(()=>{
       const candidate={}
       sessionQuotas(input,candidate,{v76:ui!=='0.1.75',v77:ui==='0.1.77',v78:ui==='0.1.78',
-        v80:['0.1.80','0.1.81','0.1.82'].includes(ui),v81:ui==='0.1.81'||ui==='0.1.82',v82:ui==='0.1.82'})
+        v80:['0.1.80','0.1.81','0.1.82','0.1.84'].includes(ui),v81:['0.1.81','0.1.82','0.1.84'].includes(ui),
+        v82:ui==='0.1.82',v84:ui==='0.1.84'})
       for(const path of Object.keys(candidate)) {
         if(Object.hasOwn(edits,path)) throw new LayoutError('主界面与其他模块重叠。')
         if(!features.chart) candidate[path]=replace(candidate[path],'setInterval(load,60000)','setInterval(load,15000)')
