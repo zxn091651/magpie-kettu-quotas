@@ -28,7 +28,8 @@ const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=verified.version==='0.1.83'?'function On(){return S(x(b.getState())':
+const anchor=verified.version==='0.1.84'?'function jn(){return S(x(b.getState())':
+  verified.version==='0.1.83'?'function On(){return S(x(b.getState())':
   ['0.1.80','0.1.81','0.1.82'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
 const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b)\.getState/,'w.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
