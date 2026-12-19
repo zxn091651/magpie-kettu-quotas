@@ -498,6 +498,7 @@ export async function verifyDevice(patched,paths,home,now) {
   await save('cards',snapshot)
   const chart={version:2,db:true,mode:'smart',androidUsage:true,androidAll:true,writtenAt:now,
     buckets:[{q:Math.floor(now/900000),model:'fixture',input:502,output:0,cacheRead:0,cacheWrite:0,cacheWrite1h:0,requests:1,state:'extra',local:true}]}
+  chart.desktop=[{...chart.buckets[0],model:'desktop-only',input:123456}]
   await save('chart-data',chart)
   const failures=[]
   for(const [quotas,usage] of [[false,false],[false,true],[true,false],[true,true]]) {

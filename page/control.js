@@ -290,13 +290,15 @@ function renderUsage() {
   const view=available?usageView:'magpie'
   const detailMatches=!compare || (compare.total.magpie===g.magpie.tokens &&
     compare.models.every(r=>r.magpie===(models.find(m=>m.model===r.model)?.magpie.tokens??0)))
-  const detailed=view==='magpie' && (historical || detailMatches)
-  if(historical && view!=='magpie') el('usageStatus').textContent+=' · 远程快照已过期'
+  // The address-only subset may be far smaller than the last complete
+  // session-based comparison. Keep all three cards on the same snapshot.
+  const detailed=view==='magpie' && detailMatches
+  if(historical) el('usageStatus').textContent+=' · 显示上次远程汇总'
   el('usageBreakdown').hidden=!!stats.remote && !compare
   if(stats.remote && !compare) usageBreak='model'
   const fmt=n=>n.toLocaleString('zh-CN')
   const known=m=>m.tokens-(m.remoteTokens??0)
-  const pct=m=>known(m)?(m.read*100/known(m)).toFixed(1)+'%':'—'
+  const pct=m=>m.input+m.read?(m.read*100/(m.input+m.read)).toFixed(2)+'%':'—'
   const selected=(group,id=view)=>group[id]
   const cost=m=>!known(m)||known(m)===m.unpriced?'—':'US$'+m.cost.toFixed(2)+(m.unpriced?'*':'')
   for(const b of el('usageRange').children) b.setAttribute('aria-pressed',Number(b.dataset.range)===usageDays)
@@ -313,15 +315,16 @@ function renderUsage() {
       strong.frame=0
       strong.shown=undefined
       strong.textContent='—'
-    } else tween(strong,compare && !(historical && id==='magpie')?compare.total[id]:m.tokens,n=>fmt(n)+' Token')
+    } else tween(strong,compare?compare.total[id]:m.tokens,n=>fmt(n)+' Token')
     if(stats.remote) {
       b.querySelector('small').textContent=b.disabled?'等待同一时段的远程数据':
         id==='smart'?'补入 '+fmt(compare.total.added)+' Token · 去重 '+fmt(compare.total.overlap):
-        id==='native'?'远程 Kettu 原生统计':historical||detailMatches?
+        id==='native'?'远程 Kettu 原生统计':detailMatches?
         fmt(m.requests)+' 次 API 调用':'按 Kettu 会话归属'
       continue
     }
-    b.querySelector('small').textContent=b.disabled?'缺少 Kettu 记录':id==='smart' && g.ongoing?.tokens?
+    b.querySelector('small').textContent=b.disabled?'缺少 Kettu 记录':id==='magpie' && g.logs?.requests?
+      fmt(m.requests)+' 次调用 · 含客户端 '+fmt(g.logs.requests)+' 次':id==='smart' && g.ongoing?.tokens?
       '已含进行中 '+fmt(g.ongoing.tokens)+' Token':remote && id!=='magpie'?
       (id==='smart'?'远程补入 '+fmt(remote.extra)+' · 去重 '+fmt(remote.overlap):'本机 '+fmt(known(m))+' · 远程 '+fmt(remote.native)):
       id==='smart'?
@@ -358,16 +361,16 @@ function renderUsage() {
   head.replaceChildren()
   body.replaceChildren()
   const match=usageBreak==='match'
-  const labels=match?['网关分类','API 调用','Token','缓存读取','估算费用']:
+  const labels=match?['用量分类','调用','Token','缓存命中','估算费用']:
     ['模型',...(view==='magpie'?[]:[partial?'本机 Kettu':view==='smart'?'Kettu Token':'Kettu 记录']),
-      ...(partial?[view==='smart'?'远程补入':'远程 Kettu']:[]),...(view==='native'?[]:[view==='smart'?'Magpie Token':'API 调用']),'Token',partial?'已知缓存读取':'缓存读取',partial?'已知费用':'估算费用']
+      ...(partial?[view==='smart'?'远程补入':'远程 Kettu']:[]),...(view==='native'?[]:[view==='smart'?'Magpie Token':'调用']),'Token',partial?'已知缓存命中':'缓存命中',partial?'已知费用':'估算费用']
   const tr=node(head,'tr')
   for(const name of labels) node(tr,'th',name)
   const row=values=>{const tr=node(body,'tr');for(const v of values)node(tr,'td',v);return tr}
   if(match) {
-    for(const [key,label] of [['matched','完全匹配'],['linked','按会话采用 Magpie'],['ongoing','进行中（已计入）'],['extra','其他网关用量'],['pending',stats.db?'估算重叠（不计入）':'无法核对']]) {
+    for(const [key,label] of [['matched','完全匹配'],['linked','按会话采用 Magpie'],['settled','客户端重叠（不重复计入）'],['ongoing','进行中（已计入）'],['unverified','客户端缺少会话（已计入，无法核对）'],['extra','其他用量'],['pending',stats.db?'估算重叠（不计入）':'无法核对']]) {
       const m=g[key]
-      if(key==='ongoing' && !m?.tokens) continue
+      if(['ongoing','settled','unverified'].includes(key) && !m?.tokens) continue
       row([label,fmt(m.requests),fmt(m.tokens),pct(m),cost(m)])
     }
     if(remote && stats.db) {

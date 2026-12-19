@@ -4,6 +4,7 @@ import {mkdtemp,mkdir,writeFile,appendFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {logReader,reconcile,usageReader,pairedAddresses} from '../lib/usage.mjs'
+import {clientRows,clientCache,usageId,normalizedHost} from '../lib/client-usage.mjs'
 import {usageOverview,chartBuckets,remoteTotals,androidAdjustments} from '../lib/dashboard.mjs'
 import {preferences,report} from '../lib/cards.mjs'
 import {magpieSummary} from '../adapter/usage.mjs'
@@ -185,6 +186,187 @@ const turn=(session_id,model,input,at=start+5000)=>({
   session_id,at,model,input,output:0,cache_read:0,cache_write:0,cache_write_1h:0
 })
 const tokens=b=>b.input+b.output+b.cacheRead+b.cacheWrite
+
+const logCall=(model,session,agent,input,at=start+1000)=>({
+  model,session:usageId(session),agent,input,at,output:0,cacheRead:0,cacheWrite:0,cacheWrite1h:0
+})
+
+test('client exports handle CSV boundaries, reject gateway/errors and keep secrets out',async()=>{
+  const csv='\uFEFFtime,agent,model,source,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,session,status,provider_account,handed_on,rejected,reasoning_tokens,cache_write_1h_tokens\r\n'
+  const row=new Date(start).toISOString()+',agy,gemini-4-neon,log,10,8,40,4,secret-session,0,"sensitive,\r\n""label""",false,false,2,1\r\n'
+  const body=csv+row+row.replace(',log,',',,')+row.replace(',0,"',',500,"')+
+    row.replace('false,false','true,false')+row.replace('false,false','false,true')+row.replace(',10,',',-10,')
+  const result=await clientRows([...body])
+  assert.equal(result.length,1)
+  assert.equal(result[0].agent,'antigravity')
+  assert.equal(tokens(result[0]),62)
+  assert.doesNotMatch(JSON.stringify(result),/secret|sensitive|label/)
+  const tagged=await clientRows([csv+['agy-cli/gemini-4-neon','openai/gpt-6.3-astra',
+    'claude/claude-sonnet-5-5','custom/gemini-4-neon','agy-cli/gemini-4-neon-search']
+    .map(name=>row.replace('gemini-4-neon',name)).join('')])
+  assert.deepEqual(tagged.map(r=>r.model),['gemini-4-neon','gpt-6.3-astra','claude-sonnet-5-5',
+    'custom/gemini-4-neon','gemini-4-neon-search'])
+  await assert.rejects(clientRows(['unrelated,error\n']))
+  await assert.rejects(clientRows([csv+row.slice(0,row.indexOf('label'))]))
+})
+
+test('Neon replay keeps the second account and removes provisional calls when a differently sized turn settles',()=>{
+  const model='gemini-4-neon'
+  const native=[{...turn('a',model,29422389),agent_id:'antigravity'},
+    {...turn('b',model,24730996),agent_id:'antigravity~second'},
+    {...turn('a',model,6746328,start+12000),agent_id:'antigravity'}]
+  const calls=Array.from({length:92},(_,i)=>logCall(model,'a','antigravity',
+    i===0?29422389-76:i===77?7407217-14:1,start+(i<77?1000:8000)))
+  const read=at=>reconcile([],native,at,0,{},new Map(),new Map(),calls)
+  const snap=read(start+10000)
+  const g=usageOverview(snap).periods[1].overall
+  assert.deepEqual([g.native.tokens,g.magpie.tokens,g.magpie.requests,g.smart.tokens,g.settled.tokens,g.ongoing.tokens],
+    [54153385,36829606,92,61560602,29422389,7407217])
+  assert.equal(chartBuckets(snap,'smart').reduce((n,b)=>n+tokens(b),0),7407217)
+  assert.equal(chartBuckets(snap,'magpie').reduce((n,b)=>n+tokens(b),0),36829606)
+  const settled=read(now)
+  assert.equal(chartBuckets(settled,'smart').length,0)
+  assert.equal(usageOverview(settled).periods[1].overall.smart.tokens,60899713)
+  assert.doesNotMatch(JSON.stringify(settled),/antigravity~second/)
+})
+
+for(const [agent,model] of [['codex','gpt-6.3-astra'],['claude-code','claude-sonnet-5-5'],['antigravity','gemini-4-neon'],['opencode','example']]) {
+  test(agent+' isolates accounts, harnesses, models and devices, including midnight',()=>{
+    const midnight=new Date(now).setHours(0,0,0,0)
+    const native=[{...turn('a',model,60,midnight+3000),agent_id:agent+'~two'},
+      {...turn('b',model,40,midnight+5000),agent_id:agent}]
+    const local=[logCall(model,'a',agent,55,midnight-1000),logCall(model,'b',agent,40,midnight+1000),
+      logCall('another','a',agent,7,midnight+1000),logCall(model,'c',agent,5,midnight+1000),
+      logCall(model,'b','pi',3,midnight+1000)]
+    const host='a'.repeat(32),address=usageId('192.168.1.2'),peer=usageId(now+'|host|'+host)
+    const remote={...logCall(model,'a',agent,13,midnight+1000),host:address}
+    const snap=reconcile([],native,now,0,{},new Map([[address,{host,since:1}]]),new Map(),[...local,remote])
+    snap.devices=[{key:'remote',peer,comparison:{period:1,at:now,rows:[[model,18,13,18]]}}]
+    const all=usageOverview(snap),[here,there]=all.devices
+    assert.equal(here.periods[-1].overall.magpie.tokens,55)
+    assert.equal(here.periods[-1].overall.smart.tokens,0)
+    assert.equal(here.periods[1].overall.magpie.tokens,55)
+    assert.equal(here.periods[1].overall.smart.tokens,115)
+    assert.equal(there.periods[1].overall.magpie.tokens,13)
+    assert.equal(there.periods[1].comparison.total.smart,18)
+    assert.equal(all.periods[1].overall.smart.tokens,133)
+    assert.equal(all.periods[1].overall.magpie.tokens,68)
+    assert.equal(all.periods[7].overall.smart.tokens,128)
+    assert(snap.buckets.some(b=>b.profile===usageId(agent+'~two')))
+    assert(!snap.buckets.some(b=>b.peer && (b.local || b.profile || b.candidate)))
+  })
+}
+
+test('only matching gateway calls consume client rows, no identity guesses across models',()=>{
+  const call=logCall('demo','one','codex',5)
+  const gateway={...call,usageClient:'codex',loopback:true}
+  const clients=[call,call,{...call,input:8},{...call,session:''},{...call,model:'unknown'}]
+  const native=['demo','two'].map(model=>({...turn('one',model,5),agent_id:'codex'}))
+  const snap=reconcile([gateway],native,now,0,{},new Map(),new Map(),clients)
+  const period=usageOverview(snap).periods[1]
+  assert.equal(period.overall.magpie.requests,5)
+  assert.equal(period.overall.settled.tokens,5) // only the exact run, not the adjacent 8
+  assert.equal(period.models.find(m=>m.model==='unknown').magpie.tokens,5)
+})
+
+test('long responses, independent client calls and dated aliases are reconciled once',()=>{
+  const gateway={...logCall('demo','one','codex',100),duration:30000,usageClient:'codex'}
+  const later={...gateway,at:gateway.at+30000}
+  const inspect=(events,native,calls)=>usageOverview(reconcile(events,native,now,0,{},new Map(),new Map(),calls)).periods[1].overall
+  assert.equal(inspect([gateway],[],[later]).smart.tokens,100)
+  assert.equal(inspect([gateway],[],[{...later,at:later.at+30000}]).smart.tokens,200)
+  const native=[{...turn('one','demo',100),agent_id:'codex'}]
+  const independent={...gateway,input:500}
+  assert.equal(inspect([],native,[independent]).smart.tokens,600)
+  const aliases=[independent,{...gateway,model:'demo-20261219'}]
+  const g=inspect([],native,aliases)
+  assert.deepEqual([g.smart.tokens,g.magpie.tokens,g.settled.tokens],[600,600,100])
+})
+
+test('client coverage uses the retained gateway budget, with late and partial turn accounting',()=>{
+  const call=logCall('demo','one','codex',100)
+  const native={...turn('one','demo',100),agent_id:'codex'}
+  const read=(input,gate=0,at=call.at,turns=[native])=>{
+    const snap=reconcile(gate?[{...call,input:gate,usageClient:'codex'}]:[],turns,now,0,{},new Map(),new Map(),[{...call,at,input}])
+    return usageOverview(snap).periods[1].overall
+  }
+  assert.equal(read(90,10).smart.tokens,100)
+  assert.equal(read(100,100).smart.tokens,100)
+  assert.equal(read(100,10).smart.tokens,100)
+  assert.equal(read(75).smart.tokens,100)
+  assert.equal(read(130).smart.tokens,130)
+  assert.equal(read(130).magpie.tokens,130)
+  assert.equal(read(95,0,call.at,[{...native,at:call.at+180000}]).smart.tokens,100)
+  assert.equal(read(100,0,native.at+1000).smart.tokens,100)
+  assert.equal(read(100,0,native.at+1000,[native,{...native,at:native.at+10000,input:50}]).smart.tokens,150)
+  for(const tail of [[40],[15,25]]) for(const next of [0,50]) {
+    const turns=next?[native,{...native,at:native.at+10000,input:next}]:[native]
+    const calls=[{...call,input:60},...tail.map((input,i)=>({...call,input,at:native.at+1000+i*500}))]
+    const snap=reconcile([],turns,now,0,{},new Map(),new Map(),calls.reverse())
+    const g=usageOverview(snap).periods[1].overall
+    assert.deepEqual([g.magpie.tokens,g.smart.tokens,g.settled.tokens],[100,100+next,100])
+  }
+})
+
+test('paired IPv6 addresses normalize, unpaired or earlier hosts stay in all only',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'usage-ipv6-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const hosts=join(dir,'hosts.json'),host='f'.repeat(32)
+  await writeFile(hosts,JSON.stringify({hosts:[{id:host,addedAt:start+500,addresses:[{host:'[fd00::7]'}]}]}))
+  const addresses=await pairedAddresses(hosts)
+  const item={...logCall('demo','one','codex',30),host:usageId(normalizedHost('fd00:0:0:0:0:0:0:7'))}
+  const snap=reconcile([],[],now,0,{},addresses,new Map(),[item,{...item,at:start},{...item,host:usageId('unpaired')}])
+  snap.devices=[{key:'remote',peer:usageId(now+'|host|'+host)}]
+  const all=usageOverview(snap)
+  assert.deepEqual([all,...all.devices].map(x=>x.periods[1].overall.magpie.tokens),[90,0,30])
+})
+
+test('large client history keeps gateway buckets and the most recent client data',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'usage-size-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const file=join(dir,'usage.jsonl')
+  await writeFile(file,line({model:'gateway'}))
+  const rows=Array.from({length:40001},(_,i)=>logCall('model-'+i,'','codex',1,now-i*900000))
+  const data=await usageReader(file,join(dir,'missing.db'),undefined,null,{read:()=>({rows})})(now)
+  assert.equal(data.logStatus,'partial')
+  assert.equal(data.buckets.length,40000)
+  assert(data.buckets.some(b=>b.model==='gateway'))
+  assert(data.buckets.some(b=>b.model==='model-0'))
+})
+
+test('client cache immediately reloads previous day after midnight',async()=>{
+  const midnight=new Date(now).setHours(0,0,0,0)
+  let history=0
+  const cache=clientCache(null,async long=>long?(++history,[{at:midnight-500}]):[])
+  cache.read(midnight-3000)
+  await new Promise(resolve=>setTimeout(resolve,0))
+  cache.read(midnight+2000)
+  await new Promise(resolve=>setTimeout(resolve,0))
+  assert.equal(history,2)
+  assert.equal(cache.read(midnight+2000).rows.length,1)
+  cache.close()
+})
+
+test('client cache refreshes outside the gateway loop, replaces days, and tolerates missing CLI',async()=>{
+  const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
+  let n=0
+  const cache=clientCache(()=>{},async history=>history?[{at:now-86400000},{at:now}]:[{at:now,input:++n}])
+  assert.equal(cache.read(now).status,'loading')
+  cache.read(now)
+  await pause()
+  assert.equal(cache.read(now).rows.length,2)
+  assert.equal(n,1)
+  cache.read(now+31000)
+  await pause()
+  assert.equal(cache.read(now+31000).rows.length,2)
+  assert.equal(n,2)
+  cache.close()
+  const failure=clientCache(null,async()=>{throw Error('missing')})
+  failure.read(now)
+  await pause()
+  assert.deepEqual(failure.read(now),{status:'unavailable',rows:[]})
+  failure.close()
+})
 test('midnight matches only the unused tail of the same session and keeps request dates',async t=>{
   const midnight=new Date(now).setHours(0,0,0,0)
   const path=await file(t,[-2,-1,1].map((n,i)=>line({response_id:'r'+i,t:new Date(midnight+n*1000).toISOString()})).join(''))

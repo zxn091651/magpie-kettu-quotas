@@ -141,6 +141,13 @@ try {
     assert.equal(await readUsage(),null)
     await writeFile(preferences,'{"usage":true,"chartMode":"magpie"}')
     assert.equal((await readUsage()).buckets.length,2)
+    if(v84) {
+      await writeFile(usagePath,JSON.stringify({...usage,desktop:[{...bucket,local:true,client:'antigravity'}]}))
+      assert.equal((await readUsage()).buckets.length,3)
+      await writeFile(usagePath,JSON.stringify({...usage,desktop:[{...bucket,input:-1}]}))
+      assert.equal(await readUsage(),null)
+      await writeFile(usagePath,JSON.stringify(usage))
+    }
     const base={input:50,output:0,cacheRead:0,cacheWrite:0,requests:1,turns:1,reasoning:0,
       unpricedTokens:0,cost:0.01,cacheSaved:0,agentId:'codex'}
     const native={agents:['codex'],sources:{codex:'kettu'},pricesAsOf:'2026-12-12',first:start,
@@ -376,6 +383,19 @@ try {
     hosts=[remote]
     state.hostFilter=remote
     await expectTotal(100)
+    if(v84) {
+      const exact=entries.a.agentId
+      entries.a.agentId='codex~secondary'
+      await expectTotal(200) // same model on the default account cannot consume the secondary session
+      entries.a.agentId=exact
+      const peer=digest(now+'|host|'+remote)
+      await writeFile(usagePath,JSON.stringify({...combined,buckets:[{...additional,local:false,candidate:undefined,peer,clientAgent:'codex'}]}))
+      remoteReply=reply(100)
+      remoteReply.models.push({...remoteReply.models[0],agentId:'codex~secondary'})
+      remoteReply.days.push({...remoteReply.days[0],agentId:'codex~secondary'})
+      await expectTotal(300) // address alone does not select one of two profiles
+      await writeFile(usagePath,JSON.stringify(combined))
+    }
     remoteReply=reply(40)
     await expectTotal(100)
     if(next) {
@@ -571,6 +591,30 @@ try {
         await context.commitPreview({}, {...value,from:start,to:new Date(start).setHours(24)})
         const saved=JSON.parse(await readFile(join(folder,'remote-usage.json'),'utf8'))
         assert.equal(JSON.stringify(saved.devices),JSON.stringify(value.devices))
+        if(v84 && mode==='smart') {
+          const old=JSON.parse(await readFile(usagePath,'utf8'))
+          await writeFile(usagePath,JSON.stringify({...old,desktop:old.buckets,buckets:[]}))
+          assert.deepEqual(await modelTotals(),{[model]:21582,[otherModel]:18148})
+          const desktop=context.getPreview()
+          assert.equal(desktop.devices[0].desktopOverlap,21582)
+          assert.equal(desktop.devices[0].overlaps.length,0)
+          await context.commitPreview({}, {...desktop,from:start,to:new Date(start).setHours(24)})
+          const clean=JSON.parse(await readFile(join(folder,'remote-usage.json'),'utf8'))
+          assert.equal(clean.devices[0].desktopOverlap,21582)
+          assert.equal(clean.devices[0].overlaps.length,0)
+          const gateway=old.buckets.find(b=>b.model===model)
+          const rest=old.buckets.filter(b=>b!==gateway)
+          await writeFile(usagePath,JSON.stringify({...old,
+            buckets:[{...gateway,input:1000,output:0,cacheRead:0},...rest],
+            desktop:[{...gateway,input:gateway.input-1000}]}))
+          assert.deepEqual(await modelTotals(),{[model]:21582,[otherModel]:18148})
+          const mixed=context.getPreview().devices[0]
+          assert.equal(mixed.desktopOverlap,20582)
+          assert.equal(mixed.overlaps.length,1)
+          assert.equal(mixed.overlaps[0][3],1000)
+          assert.equal(mixed.overlaps[0][8],0)
+          await writeFile(usagePath,JSON.stringify(old))
+        }
       }
       if(mode==='smart') {
         for(const r of [remoteReply.models[0],remoteReply.days[0]]) r.input+=100

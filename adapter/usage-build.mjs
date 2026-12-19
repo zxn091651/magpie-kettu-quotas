@@ -466,8 +466,17 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     }
   }
   const registration=main.handle+'("magpie:plan-quotas"'
+  // Only the desktop renderer consumes client-log counters. Mobile reads
+  // the gateway-only array, including its unchanged adjustment indices.
+  const desktopReader=v84?replace(reader,'const age=Date.now()-s.writtenAt',`if(s.desktop!==undefined) {
+      if(!Array.isArray(s.buckets) || !Array.isArray(s.desktop) ||
+         s.desktop.some(b=>!b || !['extra','pending'].includes(b.state))) return null
+      s.buckets=s.buckets.concat(s.desktop.map(b=>({...b,fromLog:true})))
+      delete s.desktop
+    }
+    const age=Date.now()-s.writtenAt`):reader
   edits[paths.main]=replace(edits[paths.main],registration,
-    main.handle+'("magpie:usage-chart", 0, '+reader+');\n'+registration)
+    main.handle+'("magpie:usage-chart", 0, '+desktopReader+');\n'+registration)
   const api=preload.api+'.magpieQuotas ='
   edits[paths.preload]=replace(edits[paths.preload],api,
     preload.api+'.magpieUsage = () => '+preload.invoke+'("magpie:usage-chart");\n'+api)
@@ -499,6 +508,19 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
   let hooks=source('./usage-host.mjs')
   if(modern) {
     let [save,preview]=source('./remote.mjs').split(/^export /m).slice(1)
+    if(v84) {
+      // A client-only deduction is absent from Android's gateway array.
+      // Count it for the desktop total, never send it as a phone adjustment.
+      preview=replace(preview,'const overlaps=[]','const overlaps=[]\n    let desktopOverlap=0')
+      preview=replace(preview,'const onOverlap=(b,r)=>snapshot.androidUsage',
+        'const onOverlap=(b,r)=>b.fromLog?(desktopOverlap+=tokens(b)-tokens(r)):snapshot.androidUsage')
+      preview=replace(preview,'table.values()],overlaps}', 'table.values()],overlaps,...(desktopOverlap?{desktopOverlap}:{})}')
+      save=replace(save,'{peer,rows,overlaps} of devices','{peer,rows,overlaps,desktopOverlap=0} of devices')
+      save=replace(save,'clean.push({peer,rows:items,overlaps:adjustments})',
+        `if(!Number.isSafeInteger(desktopOverlap) || desktopOverlap<0 ||
+           desktopOverlap>items.reduce((sum,[,k,m,s])=>sum+k+m-s,0)) return
+        clean.push({peer,rows:items,overlaps:adjustments,...(desktopOverlap?{desktopOverlap}:{})})`)
+    }
     if(v76) {
       save=replace(save,'all.length>4','all.length>5')
       save=replace(save,'const now=Date.now()',`const now=Date.now()
@@ -520,6 +542,15 @@ export function usageBuild(input,edits,{paths,main,preload,panel},version,files=
     hooks=replace(hooks,'snapshot=await window.kettu.magpieUsage()', 'snapshot=background??await window.kettu.magpieUsage()')
     hooks=replace(hooks,'if(!snapshot) return null','if(!snapshot || (!background && snapshot.previewOnly)) return null')
     hooks=replace(hooks,'{host,agent:s.agentId}','{host,agent:s.agentId,path:s.projectPath,scratch:s.scratch}')
+    if(v84) {
+      // A paired address identifies a machine, not the account. A session
+      // owner, in contrast, is exact even when another profile is active.
+      hooks=replace(hooks,'agent:b.clientAgent}', 'agent:b.clientAgent,byAddress:true}')
+      hooks=replace(hooks,"if(budget && agent && !budget.models.has(agent+'|'+b.model)) {",
+        'if(budget && agent && owner.byAddress) {')
+      hooks=replace(hooks,'if(matches.length===1) agent=matches[0].agentId',
+        "const ids=new Set(matches.map(r=>r.agentId))\n      agent=ids.size===1?matches[0].agentId:null")
+    }
     hooks=replace(hooks,'...snapshot,owners,buckets,target','...snapshot,owners,buckets,target,peers,links')
     hooks=replace(hooks,'const {summary,info}=magpieSummary(',
       'snapshot={...snapshot,agentKeys:await magpieAgentKeys(native),projectKeys:await magpieProjectKeys(native,snapshot.links,replies)}\n    const {summary,info}=magpieSummary(')

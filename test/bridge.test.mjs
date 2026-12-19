@@ -740,6 +740,32 @@ test('upgrade revokes legacy Android defaults before the first gateway read, eve
   }
 })
 
+test('desktop client usage works without a gateway file and stays out of the Android feed',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-client-'))
+  const usageDb=join(dir,'usage.db')
+  const db=await fixtureDatabase(usageDb)
+  db.exec('CREATE TABLE usage (source,session_id,model,at,input,output,reasoning,cache_read,cache_write,cache_write_1h,cost,agent_id,project,turn)')
+  db.close()
+  const upstream=createServer((req,res)=>res.end('[]'))
+  await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
+  const clientUsage={read:at=>({status:'ready',rows:[{at,agent:'codex',session:'sensitive',model:'client',
+    input:41,output:2,cacheRead:10,cacheWrite:0,cacheWrite1h:0}]})}
+  await writeFile(join(dir,'preferences.json'),JSON.stringify({androidConsentVersion:1,usage:true,chartMode:'smart',androidUsage:true}))
+  const app=await start({dir,port:0,usageDb,clientUsage,magpieUrl:'127.0.0.1:'+upstream.address().port},
+    {status:async()=>({state:'installed',version:'0.1.84'})})
+  t.after(async()=>{await app.close(); upstream.close(); await rm(dir,{recursive:true,force:true})})
+  await app.ready
+  const url='http://127.0.0.1:'+app.port
+  const headers={'X-UI-Token':(await (await fetch(url)).text()).match(/data-ui-token="([a-z0-9]+)"/)[1]}
+  const state=await (await fetch(url+'/status',{headers})).json()
+  assert.equal(state.usageStats.periods[1].overall.smart.tokens,53)
+  assert.equal(state.phoneUsage.tokens,0)
+  const chart=JSON.parse(await readFile(join(dir,'chart-data.json'),'utf8'))
+  assert.deepEqual(chart.buckets,[])
+  assert.equal(chart.desktop[0].input,41)
+  assert.doesNotMatch(JSON.stringify([chart,state]),/sensitive/)
+})
+
 test('90-day gateway totals follow explicit Android usage consent and persist across restarts',async t=>{
   const {createHash}=await import('node:crypto')
   const dir=await mkdtemp(join(tmpdir(),'magpie-remote-test-'))
