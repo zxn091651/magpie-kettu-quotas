@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {gzipSync} from 'node:zlib'
 import {mkdtemp,mkdir,writeFile,appendFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -802,4 +803,90 @@ test('plugin dashboard separates native rows, gateway calls, matches and additio
   assert.equal(week.models.length,2)
   assert.equal(week.points.reduce((a,b)=>a+b.gateway+b.direct,0),week.overall.smart.tokens)
   assert.equal(usageOverview(sample).periods[1].overall.native.unpriced,19)
+})
+
+test('logReader reads rotated usage-archive (.jsonl and .jsonl.gz), caches across active appends, and restores Activity days',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-archive-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const archDir=join(dir,'usage-archive')
+  await mkdir(archDir)
+  const dayStart=new Date(now).setHours(0,0,0,0)
+  const tenDaysAgo=new Date(dayStart).setDate(new Date(dayStart).getDate()-10)
+  const earlyToday=dayStart+2*3600000
+  const laterToday=dayStart+8*3600000
+  const r1=line({t:new Date(tenDaysAgo+3600000).toISOString(),response_id:'arch-1',in:100,out:0,cache_read:0,cache_write:0,cache_write_1h:0})
+  const r2=line({t:new Date(earlyToday).toISOString(),response_id:'arch-2',in:200,out:0,cache_read:0,cache_write:0,cache_write_1h:0})
+  const r3=line({t:new Date(laterToday).toISOString(),response_id:'active-1',in:300,out:0,cache_read:0,cache_write:0,cache_write_1h:0})
+  const r4=line({t:new Date(laterToday+60000).toISOString(),response_id:'active-2',in:400,out:0,cache_read:0,cache_write:0,cache_write_1h:0})
+  await writeFile(join(archDir,'usage-000001.jsonl.gz'),gzipSync(r1))
+  // Plain .jsonl archive without trailing newline on final line + ignored unrelated file
+  await writeFile(join(archDir,'usage-000002.jsonl'),r2.trimEnd())
+  await writeFile(join(archDir,'unrelated.jsonl.gz'),gzipSync(r1))
+  const log=join(dir,'usage.jsonl')
+  await writeFile(log,r3)
+
+  const read=logReader(log)
+  const first=await read()
+  assert.equal(first.skipped,0)
+  assert.equal(first.truncated,false)
+  assert.deepEqual(first.rows.map(r=>r.input),[100,200,300])
+
+  // Verify Activity heatmap dayStarts spans historical archive + today pre/post rotation
+  const snap=reconcile(first.rows,[],laterToday+120000)
+  const dayStarts=[]
+  for(let i=-14;i<=1;i++) dayStarts.push(new Date(dayStart).setDate(new Date(dayStart).getDate()+i))
+  const {summary}=magpieSummary({...snap,buckets:chartBuckets(snap,'smart'),target:null},
+    {from:dayStart,to:dayStarts.at(-1),dayStarts},'smart',{sources:{},pricesAsOf:'2026-12-20'},{})
+  assert.equal(summary.days.length,2)
+  assert.equal(summary.days.find(d=>d.day===4).input,100)
+  assert.equal(summary.days.find(d=>d.day===14).input,500)
+
+  // Appending to active log must keep intact archive cache and return all rows
+  await appendFile(log,r4)
+  const second=await read()
+  assert.equal(second.truncated,false)
+  assert.deepEqual(second.rows.map(r=>r.input),[100,200,300,400])
+
+  // Brief ENOENT on active file during rotation still returns archive rows
+  await rm(log)
+  const duringRotation=await read()
+  assert.deepEqual(duringRotation.rows.map(r=>r.input),[100,200])
+
+  // New archive + fresh active file after rotation, and deleted archive cleanup
+  await writeFile(join(archDir,'usage-000003.jsonl.gz'),gzipSync(r3))
+  await writeFile(log,r4)
+  const rotated=await read()
+  assert.deepEqual(rotated.rows.map(r=>r.input),[100,200,300,400])
+  await rm(join(archDir,'usage-000001.jsonl.gz'))
+  const pruned=await read()
+  assert.deepEqual(pruned.rows.map(r=>r.input),[200,300,400])
+})
+
+test('logReader isolates corrupt archives and enforces exact vs exceeded byte budgets on gzip streams',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-archive-limits-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const archDir=join(dir,'usage-archive')
+  await mkdir(archDir)
+  const row=line({t:new Date(start).toISOString(),response_id:'ok-1',in:11,out:0,cache_read:0,cache_write:0,cache_write_1h:0})
+  const activeRow=line({t:new Date(start+60000).toISOString(),response_id:'act-1',in:22,out:0,cache_read:0,cache_write:0,cache_write_1h:0})
+  const gzBytes=Buffer.byteLength(row)
+  await writeFile(join(archDir,'usage-000001.jsonl.gz'),gzipSync(row))
+  await writeFile(join(archDir,'usage-000002.jsonl.gz'),Buffer.from('not-valid-gzip-bytes'))
+  const log=join(dir,'usage.jsonl')
+  await writeFile(log,activeRow)
+
+  // Exact byte budget (active + gzip uncompressed) must NOT mark truncated; corrupt archive isolated to skipped
+  const exactBudget=Buffer.byteLength(activeRow)+gzBytes
+  const exact=await logReader(log,exactBudget)()
+  assert.equal(exact.truncated,false)
+  assert.equal(exact.skipped,1)
+  assert.deepEqual(exact.rows.map(r=>r.input),[11,22])
+
+  // Exceeded gzip bomb/large archive stops cleanly at remaining budget and marks truncated
+  await rm(join(archDir,'usage-000002.jsonl.gz'))
+  await writeFile(join(archDir,'usage-000001.jsonl.gz'),gzipSync(row.repeat(200)))
+  const capped=await logReader(log,Buffer.byteLength(activeRow)+gzBytes*3)()
+  assert.equal(capped.truncated,true)
+  assert.equal(capped.rows.filter(r=>r.input===11).length,3)
+  assert.equal(capped.rows.filter(r=>r.input===22).length,1)
 })
