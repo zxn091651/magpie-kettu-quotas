@@ -208,6 +208,7 @@ try {
     if(v76) {
       if(v80) {
         context.w={getState:()=>({hostFilter:navFilter})}
+        if(v85) context.S=context.w
         context.Dn=()=>navHosts
         context.k=()=>start
         context.ne=(at,d)=>new Date(at).setHours(24*d)
