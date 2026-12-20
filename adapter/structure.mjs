@@ -98,7 +98,17 @@ function usagePanel(text) {
     for (const stmt of list.filter(s=>s.type==='VariableDeclaration')) {
       const [decl,following]=stmt.declarations
       if (decl.id.type!=='ObjectPattern'||!fields(decl.id,'cards','unreported','limitsOff')) continue
-      const cards=id(prop(decl.id,'cards')), result=decl.init
+      let result=decl.init, memoized=false
+      if(result?.type==='CallExpression' && result.arguments.length>=1 &&
+         result.arguments[0]?.type==='ArrowFunctionExpression' &&
+         result.arguments[0].body?.type==='CallExpression') {
+        const outer=result.callee.type==='SequenceExpression'?result.callee.expressions.at(-1):result.callee
+        if(Member(outer,'useMemo')) {
+          result=result.arguments[0].body
+          memoized=true
+        }
+      }
+      const cards=id(prop(decl.id,'cards'))
       const factory=id(result?.callee), args=result?.arguments?.map(id)
       requireMatch(cards && factory && args?.length===5 && args.every(Boolean) &&
         new Set(args).size===5 && !fn.async && !fn.generator,'用量参数')
@@ -116,10 +126,13 @@ function usagePanel(text) {
         }
       }
       const [react]=one([...hooks].filter(([,keys])=>['useRef','useEffect','useState'].every(k=>keys.has(k))),'React Hooks')
+      const hasPanel=text.slice(fn.start,fn.end).includes('plan-limits-title') ||
+        (memoized && text.includes('quota.cardsLabel') &&
+          find(fn,'ReturnStatement',n=>fields(n.argument,'cards','unreported','limitsOff')).length===1)
       requireMatch(find(fn,'CallExpression',c=>Member(c.callee,'map') && id(c.callee.object)===cards && c.start>decl.end).length &&
         find(fn,'BinaryExpression',n=>n.operator==='<=' && Member(n.left,'resetsAt') && id(n.right)===now).length &&
         find(fn,'MemberExpression',n=>Member(n,'length') && id(n.object)===hosts).length &&
-        text.slice(fn.start,fn.end).includes('plan-limits-title'),'额度卡片列表')
+        hasPanel,'额度卡片列表')
       const dependency=one(body.filter(n=>n.type==='ImportDeclaration' &&
         n.specifiers.some(s=>id(s.local)===factory)),'额度组件依赖')
       const ref=dependency.source.value
@@ -127,7 +140,10 @@ function usagePanel(text) {
       const exported=id(dependency.specifiers.find(s=>id(s.local)===factory).imported)
       requireMatch(exported,'额度导入名称')
       // Insert at the declaration boundary before any timeline/visibility computation.
-      const push=cards+'.push(...useMagpieQuotas('+[react,hosts,now,'magpieNativeRings',cards].join(',')+'));'
+      // When the native cards come from useMemo, bind a fresh array instead of mutating.
+      const push=memoized
+        ? cards+'=[...'+cards+',...useMagpieQuotas('+[react,hosts,now,'magpieNativeRings',cards].join(',')+')];'
+        : cards+'.push(...useMagpieQuotas('+[react,hosts,now,'magpieNativeRings',cards].join(',')+'));'
       let edit
       if(following) {
         const sep=text.slice(decl.end,following.start)
@@ -208,7 +224,9 @@ export function discover(modules,main,attempt=fn=>fn()) {
     paths.remote=remote
   })
   attempt(()=>{
-    const usage=candidates('out/renderer/',['plan-limits-title','unreported','limitsOff'],'用量页')
+    const usage=one([...modules.keys()].filter(path=>path.startsWith('out/renderer/') &&
+      ['unreported','limitsOff'].every(word=>modules.get(path).includes(word)) &&
+      (modules.get(path).includes('plan-limits-title') || modules.get(path).includes('quota.cardsLabel'))),'用量页')
     paths.usage=usage
     const panel=usagePanel(modules.get(usage))
     const plans=usage.slice(0,usage.lastIndexOf('/')+1)+panel.ref.slice(2)

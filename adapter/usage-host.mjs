@@ -65,6 +65,12 @@ function magpieDistinct(snapshot,query,replies) {
   if(!snapshot.owners?.size) return snapshot
   const budgets=new Map()
   const day=t=>new Date(t).setHours(0,0,0,0)
+  // Kettu may represent a long-range or `all` query with only the two
+  // requested boundaries in dayStarts. In that shape each returned day row
+  // still belongs to the selected range, so keep one aggregate day budget.
+  // It is consumed alongside the host/model total and prevents a remote
+  // overlap from being counted again when there is no per-day boundary.
+  const wide=query.dayStarts?.length===2 && query.to-query.from>2*86400000
   function credit(map,key,row) {
     const v=map.get(key)??[0,0,0,0]
     const fields=[row.input,row.output+(row.reasoning??0),row.cacheRead,row.cacheWrite]
@@ -74,16 +80,17 @@ function magpieDistinct(snapshot,query,replies) {
   }
   for(const [host,reply] of replies) {
     if(host===null) continue
-    const models=new Map(),dates=new Map()
+    const models=new Map(),dates=new Map(),allDates=new Map()
     for(const r of reply.models) {
       if(typeof r.model==='string') credit(models,r.agentId+'|'+r.model.toLowerCase(),r)
     }
     for(const r of reply.days) {
       const start=query.dayStarts[r.day], end=query.dayStarts[r.day+1]
-      if(start>=query.from && end<=query.to && day(start)===day(end-1))
+      if(wide) credit(allDates,r.agentId,r)
+      else if(start>=query.from && end<=query.to && day(start)===day(end-1))
         credit(dates,r.agentId+'|'+day(start),r)
     }
-    budgets.set(host,{models,dates})
+    budgets.set(host,{models,dates,allDates})
   }
   const buckets=[]
   for(const b of snapshot.buckets) {
@@ -92,11 +99,13 @@ function magpieDistinct(snapshot,query,replies) {
     const at=b.q*900000
     let agent=owner?.agent
     if(budget && agent && !budget.models.has(agent+'|'+b.model)) {
-      const matches=replies.get(owner.host).models.filter(r=>r.model===b.model && r.agentId.split('~')[0]===agent)
+      const matches=replies.get(owner.host).models.filter(r=>typeof r.model==='string' && r.model.toLowerCase()===String(b.model).toLowerCase() && r.agentId.split('~')[0]===agent)
       if(matches.length===1) agent=matches[0].agentId
     }
-    const model=budget?.models.get(agent+'|'+b.model)
-    const date=budget?.dates.get(agent+'|'+day(at))
+    const model=budget?.models.get(agent+'|'+String(b.model).toLowerCase())
+    const date=wide
+      ? budget?.allDates.get(agent)
+      : budget?.dates.get(agent+'|'+day(at))
     if(!model || !date || b.state!=='extra' || at<query.from || at>=query.to) {
       buckets.push(b)
       continue

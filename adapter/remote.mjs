@@ -6,44 +6,47 @@ export async function saveRemoteUsage(_ctx,value) {
     const dir=join(require('node:os').homedir(),'.config','magpie-kettu-quotas')
     const {writtenAt}=value
     const all=value.ranges??[value]
-    if(!Array.isArray(all) || !all.length || all.length>4) return
+    if(!Array.isArray(all) || !all.length || all.length>12) return
     const prefs=JSON.parse(await fs.readFile(join(dir,'preferences.json'),'utf8'))
     if(prefs.usage!==true) return
     const maxAge=Math.max(105000,Math.min(86400,Number(prefs.syncSeconds)||15)*1000+45000)
     const ranges=[]
-    for(const {from,to,devices} of all) {
+    nextRange: for(const {from,to,key,devices} of all) {
       const now=Date.now()
       if(![writtenAt,from,to].every(Number.isSafeInteger) || writtenAt>now+5000 || writtenAt<now-maxAge ||
-          from>=to || from>now || to<=now || to-from>91*86400000 ||
-          !Array.isArray(devices) || !devices.length || devices.length>128) return
+          from>=to || from>now || to<=now || to-from>36600*86400000 ||
+          !Array.isArray(devices) || !devices.length || devices.length>128) continue nextRange
+      if(key!==undefined && (typeof key!=='string' ||
+         !/^(?:-?1|7|30|90|365|all|custom:\d+:\d+)$/.test(key))) continue nextRange
       const clean=[]
       let count=0
       for(const {peer,rows,overlaps} of devices) {
-        if(typeof peer!=='string'||!/^[a-f0-9]{32}$/.test(peer)||!Array.isArray(rows)||(count+=rows.length)>2000) return
+        if(typeof peer!=='string'||!/^[a-f0-9]{32}$/.test(peer)||!Array.isArray(rows)||(count+=rows.length)>2000) continue nextRange
         const items=[]
         for(const [model,native,gateway,smart] of rows) {
           if(typeof model!=='string'||!/^[\w./:+-]{1,128}$/.test(model)||
              ![native,gateway,smart].every(n=>Number.isSafeInteger(n)&&n>=0) ||
-             smart<native || smart>native+gateway) return
+             smart<native || smart>native+gateway) continue nextRange
           items.push([model,native,gateway,smart])
         }
         const adjustments=[]
-        if(Array.isArray(overlaps)) {
-          if((count+=overlaps.length)>4000) return
+        if(Array.isArray(overlaps) && count+overlaps.length<=4000) {
+          count+=overlaps.length
           for(const item of overlaps) {
-            if(!Array.isArray(item)||item.length!==12) return
+            if(!Array.isArray(item)||item.length!==12) continue nextRange
             const [q,model,...values]=item
             if(!Number.isSafeInteger(q)||q*900000<from||q*900000>=to||
                typeof model!=='string'||!/^[\w./:+-]{1,128}$/.test(model)||
                !values.every(n=>Number.isSafeInteger(n)&&n>=0)||
-               values.slice(6).some((n,i)=>n>values[i+1])) return
+               values.slice(6).some((n,i)=>n>values[i+1])) continue nextRange
             adjustments.push([q,model,...values])
           }
         }
         clean.push({peer,rows:items,overlaps:adjustments})
       }
-      ranges.push({from,to,devices:clean})
+      ranges.push({from,to,devices:clean,...(key===undefined?{}:{key})})
     }
+    if(!ranges.length) return
     const file=join(dir,'remote-usage.json')
     const tmp=file+'.'+require('node:crypto').randomUUID()
     try {
@@ -58,6 +61,12 @@ export async function saveRemoteUsage(_ctx,value) {
 export function magpieRemotePreview(snapshot,query,replies,background=false) {
   if((!background && (!query.clock || window.kettu.magpieRevision)) || query.model!=null || query.project!=null || !snapshot.peers.size) return
   const devices=[]
+  const end=new Date(query.to).setHours(24,0,0,0)
+  const fixed=[1,7,30,90,365].find(days=>new Date(end).setDate(new Date(end).getDate()-days)===query.from)
+  const todayStart=new Date().setHours(0,0,0,0)
+  const yesterdayStart=new Date(todayStart).setDate(new Date(todayStart).getDate()-1)
+  const key=query.key??(query.to===todayStart && query.from===yesterdayStart?'-1':
+    fixed?String(fixed):'custom:'+query.from+':'+query.to)
   const tokens=r=>r.input+r.output+(r.reasoning??0)+r.cacheRead+r.cacheWrite
   for(const [peer,host] of snapshot.peers) {
     const native=replies.get(host)
@@ -84,8 +93,8 @@ export function magpieRemotePreview(snapshot,query,replies,background=false) {
     for(const b of distinct.buckets) if(b.state!=='pending') row(b.model)[3]+=tokens(b)
     devices.push({peer,rows:[...table.values()],overlaps})
   }
-  if(background) return devices.length?{from:query.from,to:query.to,devices}:null
+  if(background) return devices.length?{key,from:query.from,to:query.to,devices}:null
   if(devices.length) window.kettu.magpieRemoteUsage({
-    writtenAt:snapshot.writtenAt,from:query.from,to:query.to,devices
+    writtenAt:snapshot.writtenAt,key,from:query.from,to:query.to,devices
   }).catch(()=>{})
 }

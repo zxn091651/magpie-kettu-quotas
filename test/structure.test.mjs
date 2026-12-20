@@ -146,8 +146,8 @@ test('0.1.78 session-only replay keeps its own holding and model selector',()=>{
 })
 
 test('only stable releases strictly above the verified range qualify for automatic checks',()=>{
-  for(const version of ['0.1.86','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
-  for(const version of ['0.1.85','0.1.85-beta.1','0.1.84','0.1.84-beta.1','0.1.83','0.1.83-beta.1','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
+  for(const version of ['0.1.87','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
+  for(const version of ['0.1.86','0.1.86-beta.1','0.1.85','0.1.85-beta.1','0.1.84','0.1.84-beta.1','0.1.83','0.1.83-beta.1','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
     assert.equal(isNewerRelease(version),false)
 })
 
@@ -172,7 +172,7 @@ test('incompatible structures and same-version repacks block automatic, manual a
     for(const [version,raw,newer] of [
       ['1.23.456',unmatchable('1.23.456'),true],
       ['1.23.457',corrupt,true],
-      ...['0.1.85','0.1.85-beta','0.1.84','0.1.84-beta','0.1.83','0.1.83-beta','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
+      ...['0.1.86','0.1.86-beta','0.1.85','0.1.85-beta','0.1.84','0.1.84-beta','0.1.83','0.1.83-beta','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
         .map(v=>[v,pack(fixture(v)),false]),
     ]) {
       await writeFile(file,raw)

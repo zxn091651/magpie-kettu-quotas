@@ -12,11 +12,22 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 // Recognize exact prior outputs, including local 0.6.x builds on rollback.
 // Always rebuild from the matching, verified original, never from these files.
 const builds = [
+  {version:'0.1.86',
+    original:'68a7de5bda88aac5708a83f7d1e6c519e020eb2880420c0f85f0f39ded32af23',
+    adapted:'64eac7a45b3e53b5e108e0a74bcefbb440d1937f61fa5704a21fe4c79c6b2a64',
+    previous:[]},
   {version:'0.1.85',
     original:'cd8f23dc85f9c0ab99a052c821ec820182e4918c73d8f140eaf89227ac01481c',
-    adapted:'d190b2f8a200798f88fd19e839bcd6da15f9c31045c90dbf8cec5240d085d0fd',
+    adapted:'bd77bf86924674f2d9c4ade3720ba231b8527e5e2059f7071a9456a09ffb412c',
     // 0.5.28 produced a partial trial before the 0.1.85-specific renderer paths were known.
-    previous:['1c49d9feb3c5f678cd9c00c4f3ad3694a479f7fadb8f0a34140498ea1b90f3dd']},
+    previous:['02c93ca3d652b79a71f4381e73f062652a06ffb0e72ddf00914bed7eb17d152e',
+      'f81a829149c02991ba471b00b346dfb5c5dee9f9332a1c2ff5dbfea82a48c291',
+      '081fe8a96e675b3313f6c52579054099863e8af364250451bb9a5c8288266cf4',
+      'be41cab1361e6c35d06733e22c04e3694fd7ef5a84a7dc2a59478ddb601194c7',
+      'd190b2f8a200798f88fd19e839bcd6da15f9c31045c90dbf8cec5240d085d0fd',
+      '1c49d9feb3c5f678cd9c00c4f3ad3694a479f7fadb8f0a34140498ea1b90f3dd',
+      'cb26e28a24695724deaecdd2678e48718ea9d9ef163c1f0de32a48c98c08504b',
+      '73079dfb2f3ec960b871dda6a52152b589ff41f01d4d58595a6076164b6ae895']},
   {version:'0.1.84',
     original:'aa7691f26239ffa1b803a6b2bf228ba69ce416bb119264d3538d914ec1534229',
     adapted:'7092f81afbd39b93fd25b065e50a5b77a0d39498d39b18371ff98cfd4e50a6ee',

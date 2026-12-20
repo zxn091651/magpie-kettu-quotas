@@ -19,6 +19,19 @@ const start=Date.UTC(2026,11,13)
 const now=start+7200000
 const q=start/900000
 
+test('usage dashboard exposes year, all and custom date ranges',()=>{
+  const writtenAt=start+400*86400000
+  const bucket={q:Math.floor((writtenAt-370*86400000)/900000),model:'demo',state:'extra',local:true,
+    requests:1,input:4,output:6,cacheRead:0,cacheWrite:0,cacheWrite1h:0}
+  const snapshot={writtenAt,records:[],buckets:[bucket],devices:[]}
+  const custom='custom:'+(writtenAt-400*86400000)+':'+writtenAt
+  const stats=usageOverview(snapshot,{models:{}},custom)
+  assert.deepEqual(Object.keys(stats.periods).sort(),['-1','1','30','365','7','90','all',custom].sort())
+  assert.equal(stats.periods[365].overall.smart.tokens,0)
+  assert.equal(stats.periods.all.overall.smart.tokens,10)
+  assert.equal(stats.periods[custom].overall.smart.tokens,10)
+})
+
 test('phone project labels exclude paths, host identifiers and misleading names',()=>{
   for(const name of ['XrayLSOVODDG','项目 A','lib.js']) assert.equal(magpieSafeLabel(name),true)
   for(const name of ['','..','.',null,' C','D:\\root','/tmp/private','kettu-host:abc:thing',
@@ -229,6 +242,14 @@ test('Neon replay keeps the second account and removes provisional calls when a 
   assert.equal(chartBuckets(settled,'smart').length,0)
   assert.equal(usageOverview(settled).periods[1].overall.smart.tokens,60899713)
   assert.doesNotMatch(JSON.stringify(settled),/antigravity~second/)
+})
+
+test('client reasoning suffixes match the base model within the same account',()=>{
+  const native=[{...turn('neon-session','gemini-4-neon',50),agent_id:'antigravity'}]
+  const calls=[logCall('gemini-4-neon-high','neon-session','antigravity',50)]
+  const snap=reconcile([],native,now,0,{},new Map(),new Map(),calls)
+  assert.equal(snap.buckets.filter(b=>b.state==='extra').length,0)
+  assert.equal(usageOverview(snap).periods[1].overall.smart.tokens,50)
 })
 
 for(const [agent,model] of [['codex','gpt-6.3-astra'],['claude-code','claude-sonnet-5-5'],['antigravity','gemini-4-neon'],['opencode','example']]) {

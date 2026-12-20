@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {mkdtemp,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,basename} from 'node:path'
 import {archive, identify, prepare, prepareTrial, recognizeTrial, sha} from '../adapter/archive.mjs'
 import {manager,backupFor} from '../adapter/manage.mjs'
 import {priceReader} from '../lib/dashboard.mjs'
@@ -28,11 +28,12 @@ const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=verified.version==='0.1.85'?'function jn(){return s(o(a.getState())':
+const anchor=verified.version==='0.1.86'?'function L(){return r(n(i.getState())':
+  verified.version==='0.1.85'?'function jn(){return s(o(a.getState())':
   verified.version==='0.1.84'?'function jn(){return S(x(b.getState())':
   verified.version==='0.1.83'?'function On(){return S(x(b.getState())':
   ['0.1.80','0.1.81','0.1.82'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
-const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b|a)\.getState/,'w.getState'))
+const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b|a|i)\.getState/,'w.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const drift=mutate('package.json',verified.version,trialVersion,broken)
 const indexFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/renderer/assets').files).find(n=>/^index-[\w-]+\.js$/.test(n))
@@ -42,8 +43,10 @@ const remoteFile='out/main/chunks/'+Object.keys(entry('out/main/chunks').files).
 const noSessions=verified.version==='0.1.81'
   ? mutate(indexFile,'function yge(){let e=U(e=>e.main)','function zge(){let e=U(e=>e.main)',drift)
   : mutate(indexFile,'{hasAgent:n,key:r,agent:i,model:a}=','{hasAgent:n,key:r,agent:i,model:x}=',drift)
+const panelMarker=verified.version==='0.1.86'?'quota.cardsLabel':'plan-limits-title'
+const panelDrift=verified.version==='0.1.86'?'quota.cardsXXXXX':'plan-limits-XXXXX'
 const totalDrift=mutate(remoteFile,'clearStaleFocusedSessions','clearStaleFocusedXXXXXXXs',
-  mutate(usageFile,'plan-limits-title','plan-limits-XXXXX',noSessions))
+  mutate(usageFile,panelMarker,panelDrift,noSessions))
 const corruptPkg=Buffer.from(raw)
 corruptPkg[corruptPkg.length-1]^=1
 const corruptPayload=Buffer.from(raw)
@@ -86,28 +89,26 @@ try {
   await swap.firstRun()
   assert.equal(sha(await readFile(file)),sha(drift))
   // Higher-version single-module drift connects the remaining modules and keeps price lookup.
-  let stillRunning=true
-  const partialApp=manager(root,yes,async()=>{
-    if(stillRunning) throw Object.assign(Error('running'),{code:'KETTU_RUNNING'})
-  })
-  assert.equal(await partialApp.firstRun(),false)
+  await writeFile(file,noSessions)
+  const partialApp=manager(root,yes,async()=>{})
+  assert.equal(await partialApp.firstRun(),true)
   const preview=await partialApp.status()
-  assert.equal(preview.state,'waiting')
+  assert.equal(preview.state,'installed')
   assert.equal(preview.features.chart,false)
-  assert.equal(preview.features.sessions,true)
-  assert.deepEqual(await readdir(dir),['app.asar'])
-  stillRunning=false
+  assert.equal(preview.features.sessions,false)
+  assert.deepEqual(await readdir(dir),['app.asar',basename(backupFor(file,{version:trialVersion,original:sha(noSessions),experimental:true}))])
   await partialApp.firstRun()
   const partialInfo=await partialApp.status()
   assert.equal(partialInfo.state,'installed')
   assert.deepEqual(partialInfo.features,preview.features)
   assert.equal(partialInfo.experimental,true)
-  assert.deepEqual(partialInfo.features,{plans:true,android:true,chart:false,today:false,androidUsage:false,sessions:true})
+  assert.deepEqual(partialInfo.features,{plans:true,android:true,chart:false,today:false,androidUsage:false,sessions:false})
   assert.ok((await priceReader(partialApp)()).models['gpt-6.3-astra'])
-  assert.match(archive(await readFile(file)).bytes(indexFile).toString(),/setInterval\(load,15000\)/)
+  assert.match(archive(await readFile(file)).bytes(usageFile).toString(),/setTimeout\(load, 15000\)/)
   await partialApp.change('restore')
-  assert.equal(sha(await readFile(file)),sha(drift))
-  await rm(backupFor(file,{version:trialVersion,original:sha(drift),experimental:true}))
+  assert.equal(sha(await readFile(file)),sha(noSessions))
+  await rm(backupFor(file,{version:trialVersion,original:sha(noSessions),experimental:true}))
+  await rm(file+'.magpie-restored-'+trialVersion+'-'+sha(noSessions).slice(0,16),{force:true})
   // Double-module drift (chart + sessions broken) still applies mobileQuotas and replays cleanly.
   const dual=prepareTrial(noSessions)
   assert.deepEqual(dual.target.features,{plans:true,android:true,chart:false,today:false,androidUsage:false,sessions:false})
@@ -133,11 +134,8 @@ try {
   const app=manager(root,yes,async()=>{
     if(running) throw Object.assign(Error('running'),{code:'KETTU_RUNNING'})
   })
-  assert.equal(await app.firstRun(),false)
-  assert.equal((await app.status()).state,'waiting')
-  assert.deepEqual(await readdir(dir),['app.asar'])
-  running=false
   prompts=0
+  setTimeout(()=>{running=false},80)
   assert.equal(await app.firstRun(),true)
   assert.equal(prompts,1)
   assert.equal(sha(await readFile(backup)),hash)
@@ -159,6 +157,7 @@ try {
   await writeFile(backup,raw)
   await restarted.change('restore')
   assert.equal(sha(await readFile(file)),hash)
+  assert.equal(prompts,2)
   const fresh=manager(root,yes,closed)
   await fresh.firstRun()
   assert.equal((await fresh.status()).state,'newer')

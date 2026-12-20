@@ -178,7 +178,7 @@ function renderRows() {
     for(const a of g.rows) account(box,a,true)
   }
 }
-let usageDays=1, usageView='smart', usageBreak='model', deviceKey='all'
+let usageDays=1, usageView='smart', usageBreak='model', deviceKey='all', rangeRequest=0
 const openFees=new Set()
 function feeDetails(tr,model,m,fmt) {
   const cell=tr.lastElementChild
@@ -284,7 +284,8 @@ function renderUsage() {
     return
   }
   const stats=devicePreview(all)
-  const {overall:g,points,models,remoteInfo:remote,comparison:compare}=stats.periods[usageDays]
+  const currentPeriod=stats.periods[usageDays]??stats.periods[1]
+  const {overall:g,points,models,remoteInfo:remote,comparison:compare}=currentPeriod
   const historical=compare && Date.now()-compare.at>remoteTTL()
   const available=stats.db || !!compare
   const view=available?usageView:'magpie'
@@ -301,7 +302,7 @@ function renderUsage() {
   const pct=m=>m.input+m.read?(m.read*100/(m.input+m.read)).toFixed(2)+'%':'—'
   const selected=(group,id=view)=>group[id]
   const cost=m=>!known(m)||known(m)===m.unpriced?'—':'US$'+m.cost.toFixed(2)+(m.unpriced?'*':'')
-  for(const b of el('usageRange').children) b.setAttribute('aria-pressed',Number(b.dataset.range)===usageDays)
+  for(const b of el('usageRange').children) b.setAttribute('aria-pressed',b.dataset.range===String(usageDays))
   for(const b of el('usageBreakdown').children) b.setAttribute('aria-pressed',b.dataset.break===usageBreak)
   for(const b of el('usageViews').children) {
     const id=b.dataset.view
@@ -338,7 +339,7 @@ function renderUsage() {
   if(showRemote) return remoteView(compare,view)
   const totals=selected(g)
   const partial=!!totals.remoteTokens
-  el('usagePeriod').textContent=(Math.abs(usageDays)===1?'每小时':'每日')+' Token'+(partial?' · 不含远程补入':'')
+  el('usagePeriod').textContent=(points.length===24 && points[0]?.label==='00:00'?'每小时':'每日')+' Token'+(partial?' · 不含远程补入':'')
   el('keyNative').hidden=view==='magpie'
   el('keyGateway').hidden=view==='native'
   el('keyGateway').textContent='Magpie'
@@ -392,7 +393,38 @@ function renderUsage() {
   el('usageNote').textContent=new Date(stats.writtenAt).toLocaleTimeString()+' 更新'
 }
 el('chartMode').onchange=()=>save({chartMode:el('chartMode').value})
-el('usageRange').onclick=e=>{if(e.target.dataset.range){usageDays=Number(e.target.dataset.range);renderUsage()}}
+el('usageRange').onclick=e=>{
+  const value=e.target.dataset.range
+  if(!value) return
+  usageDays=value==='all'?'all':Number(value)
+  el('rangeHint').textContent=''
+  fetch('./usage-range',{method:'POST',headers:{'X-UI-Token':uiToken,'Content-Type':'application/json'},body:JSON.stringify({clear:true}),cache:'no-store'}).catch(()=>{})
+  renderUsage()
+}
+el('rangeApply').onclick=()=>{
+  const from=Date.parse(el('rangeFrom').value+'T00:00:00'), to=Date.parse(el('rangeTo').value+'T00:00:00')+86400000
+  if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from) {
+    el('rangeHint').textContent='请选择有效日期范围'
+    return
+  }
+  if(from>Date.now()) {
+    el('rangeHint').textContent='开始日期不能晚于今天'
+    return
+  }
+  usageDays='custom:'+from+':'+to
+  el('rangeHint').textContent='正在读取本机与已保存的远程汇总…'
+  const ticket=++rangeRequest
+  fetch('./usage-range',{method:'POST',headers:{'X-UI-Token':uiToken,'Content-Type':'application/json'},body:JSON.stringify({from,to}),cache:'no-store'}).then(async r=>{
+    if(!r.ok) throw Error()
+    return fetch('./status?from='+from+'&to='+to,{headers:{'X-UI-Token':uiToken},cache:'no-store'})
+  }).then(async r=>{
+    if(!r.ok) throw Error()
+    const result=await r.json()
+    if(ticket!==rangeRequest) return
+    draw(result)
+    el('rangeHint').textContent='已应用自定义范围'
+  }).catch(()=>{if(ticket===rangeRequest)el('rangeHint').textContent='读取失败，请稍后重试'})
+}
 el('usageViews').onclick=e=>{
   const b=e.target.closest('button')
   if(b&&!b.disabled){usageView=b.dataset.view;usageBreak='model';renderUsage()}
@@ -423,7 +455,7 @@ el('syncSeconds').onkeydown=e=>{
   }
 }
 el('cacheReset').onclick=()=>{
-  if(!data || !data.prefs.keptOnly) return
+  if(!data) return
   if(data.prefs.syncSeconds!==15) save({syncSeconds:15})
   else {cacheEditing=false;cacheControls()}
 }
@@ -458,11 +490,12 @@ function connection(link) {
     newer:'检测到 '+version+(link.hasBackup?' · 已还原，自动接入已暂停':' · 等待兼容性检查'),
     checking:'正在检查 '+version+' 的可用功能 · 尚未修改文件',
     declined:'已取消接入 '+version+' · 未修改文件',
-    timedOut:'确认已超时 · 未接入 '+version+'，未修改文件',
+    timedOut:link.reason || '确认已超时 · 未接入 '+version+'，未修改文件',
     dialogError:'Windows 确认窗口异常 · 未接入 '+version,
     waiting:'等待退出 '+version+' · 尚未接入',
     opening:'正在打开 Windows 确认窗口 · 尚未接入',
     confirming:'等待 Windows 授权 · 尚未接入 '+version+(seconds?' · 剩余 '+seconds+' 秒':''),
+    waitingExit:'已获得授权 · 等待 Kettu 退出后接入',
     upgrade:'检测到旧版接入 · 请从原版备份重新接入',
     installing:'已获授权 · 正在备份和接入，请保持 Kettu 关闭',
     blocked:'接入未完成 · '+version,
@@ -472,12 +505,13 @@ function connection(link) {
     unsupported:link.reason || '暂不支持此平台，已停止接入',backup:'备份缺失或不匹配，已暂停写入',unreadable:'无法检查 Kettu 安装目录',
   }
   const hints={
-    waiting:'请从系统托盘完全退出 Kettu，保持 Magpie 运行。Windows 会弹出确认窗口，允许后自动接入可用功能。',
-    opening:'正在启动「Magpie / Kettu」窗口。若未能打开，页面会提示重试。',
+    waiting:'Windows 确认窗口已处理，接入还需要 Kettu 完全退出。请从系统托盘退出并保持 Magpie 运行，插件会自动继续。',
+    opening:'正在启动「Magpie / Kettu」窗口。窗口会置顶显示，若未能打开，页面会提示重试。',
     confirming:'请在任务栏或用 Alt+Tab 找到「Magpie / Kettu · 接入确认」。看不到窗口时可取消等待，再重新接入。',
+    waitingExit:'Windows 确认已通过。请从系统托盘完全退出 Kettu，插件会继续校验并接入。',
     installing:'显示「已接入」或「已部分接入」后再打开 Kettu。',
     declined:'Kettu 仍使用原生数据。如需接入，请完全退出 Kettu 后点击「重新接入」。',
-    timedOut:'两分钟内未收到确认。请完全退出 Kettu，点击「重新接入」并在 Windows 窗口中允许。',
+    timedOut:link.reason || '接入等待已结束，未修改文件。请确认 Kettu 已完全退出后重试。',
     dialogError:link.reason||'未修改文件。请检查 PowerShell 是否可用后重试。',
     blocked:link.reason||'请完全退出 Kettu，检查备份及安装目录权限后重新接入。',
   }
@@ -498,7 +532,7 @@ function connection(link) {
   el('location').textContent=link.file || '未定位到本机资源文件'
   el('install').disabled=!connected && !retry && !['ready','upgrade','newer'].includes(link.state)
   el('install').textContent=connected?'同步到 Kettu':retry||link.state==='upgrade'?'重新接入':
-    ({checking:'正在检查',waiting:'等待退出',opening:'打开窗口中',confirming:'等待确认',installing:'正在接入'})[link.state]||'手动接入'
+    ({checking:'正在检查',waiting:'等待退出',opening:'打开窗口中',confirming:'等待确认',waitingExit:'等待 Kettu 退出',installing:'正在接入'})[link.state]||'手动接入'
   el('cancelPrompt').hidden=!link.promptId || !['opening','confirming'].includes(link.state)
   el('restore').disabled=!connected && link.state!=='upgrade'
 }
@@ -537,10 +571,10 @@ function draw(next) {
     !phoneUsage?'需接入 Windows Kettu':!prefs.androidUsage?
     (phoneQuota && prefs.android?'当前只同步额度，勾选此项才能同步用量':'用量同步已关闭'):
     !ready?'已勾选，等待有效的本机用量快照':
-    '本机提供的网关部分 · 今日 '+phone.tokens.toLocaleString('zh-CN')+' · 90 天 '+phone.ninety.toLocaleString('zh-CN')+' Token · '+new Date(phone.writtenAt).toLocaleTimeString()
+    '本机提供的网关部分 · 今日 '+phone.tokens.toLocaleString('zh-CN')+' · 1 年 '+(phone.year??phone.ninety).toLocaleString('zh-CN')+' Token · '+new Date(phone.writtenAt).toLocaleTimeString()
   el('phoneHelp').hidden=!ready
   if(ready) el('phoneHelp').textContent=
-    (phone.mode==='smart' && phone.devices?'今日已核对 '+phone.checked+'/'+phone.devices+' 台远程电脑的 90 天重叠量。在线设备会自动更新。未核对的记录可能重复。':'')+
+    (phone.mode==='smart' && phone.devices?'今日已核对 '+phone.checked+'/'+phone.devices+' 台远程电脑的长期重叠量。在线设备会自动更新。未核对的记录可能重复。':'')+
     '手机「全部」会合并各电脑的原生记录，请与下方「全部电脑」对照。单选远程电脑时，手机仅向该电脑取数。'
   renderUsage()
   for(const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',b.dataset.mode===prefs.mode)
@@ -591,7 +625,7 @@ async function sync(path,patch) {
   const headers={'X-UI-Token':uiToken}
   if(adapting) {
     headers['X-Action-Confirm']='local-dialog'
-    notify('正在检查接入条件，请保持 Kettu 完全退出。')
+    notify(path==='adapter/restore'?'请在 Windows 窗口确认还原，确认后退出 Kettu。':'正在检查接入条件，请在 Windows 窗口确认后退出 Kettu。')
   } else if(path!=='status') notify('')
   if(path!=='status') el('refresh').disabled=true
   if(path!=='status' && data && !adapting) document.querySelector('main').inert=true
@@ -601,7 +635,15 @@ async function sync(path,patch) {
   }
   try {
     const conditional=path==='status' && !reload && data?.revision!=null && Date.now()-lastFull<15000
-    const resp=await fetch('./'+path+(conditional?'?revision='+data.revision:''),{method:path==='status'?'GET':'POST',headers,body:patch?JSON.stringify(patch):undefined,cache:'no-store'})
+    const query=[]
+    if(conditional) query.push('revision='+encodeURIComponent(data.revision))
+    if(path==='status' && typeof usageDays==='string' && usageDays.startsWith('custom:')) {
+      const [,from,to]=usageDays.split(':').map(Number)
+      if(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&to>from) {
+        query.push('from='+encodeURIComponent(from),'to='+encodeURIComponent(to))
+      }
+    }
+    const resp=await fetch('./'+path+(query.length?'?'+query.join('&'):''),{method:path==='status'?'GET':'POST',headers,body:patch?JSON.stringify(patch):undefined,cache:'no-store'})
     if(ticket!==requestId) return
     if(resp.status===403 && !savingCache && renewPage()) return
     if(resp.status===204) return
@@ -681,18 +723,19 @@ function poll(){
   setTimeout(async()=>{
     // Manual installation may keep its POST open until Windows returns.
     // Keep the current prompt visible without replacing the in-flight action.
-    if(busy==='adapter/install') {
+    if(busy==='adapter/install' || busy==='adapter/restore') {
       const ticket=requestId
+      const currentBusy=busy
       try {
         const resp=await fetch('./status',{headers:{'X-UI-Token':uiToken},cache:'no-store'})
         if(resp.ok) {
           const result=await resp.json()
-          if(ticket===requestId && busy==='adapter/install' && data) {
+          if(ticket===requestId && busy===currentBusy && data) {
             data.adapter=result.adapter
             connection(result.adapter)
           }
         }
-      } catch { /* The install response remains authoritative. */ }
+      } catch { /* The adapter response remains authoritative. */ }
     } else {
       if(data?.adapter.deadline && !busy) connection(data.adapter)
       await sync('status')

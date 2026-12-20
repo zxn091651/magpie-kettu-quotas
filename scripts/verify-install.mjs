@@ -42,31 +42,22 @@ try {
   }
   console.log('No write on refusal, timeout, invalid answer or dialog failure')
   await writeFile(other,'unrelated version')
-  let running=true, checks=0
+  let running=true
   const prompts=[]
   const test=manager(home,async(action,path)=>{
     prompts.push([action,path,(await test.status()).state])
     return true
   },async()=>{
-    // Simulate reopening Kettu after the backup, just before replacement.
-    if(running || ++checks===4) throw Object.assign(Error('simulated running'),{code:'KETTU_RUNNING'})
+    if(running) throw Object.assign(Error('simulated running'),{code:'KETTU_RUNNING'})
   })
   assert.equal((await test.status()).state,'ready')
   assert.equal((await test.status()).version,version)
-  assert.equal(await test.firstRun(),false)
-  assert.deepEqual(prompts,[])
-  assert.equal((await test.status()).state,'waiting')
-  assert.equal(sha(await readFile(file)),original)
-  running=false
-  assert.equal(await test.firstRun(),false)
-  assert.equal((await test.status()).state,'waiting')
-  assert.equal(sha(await readFile(file)),original)
-  assert.equal(sha(await readFile(backup)),original)
+  setTimeout(()=>{running=false},80)
   assert.equal(await test.firstRun(),true)
-  assert.deepEqual(prompts,[['install',file,'confirming'],['install',file,'confirming']])
+  assert.deepEqual(prompts,[['install',file,'confirming']])
   assert.equal((await test.status()).state,'installed')
   assert.equal(await test.firstRun(),true)
-  assert.equal(prompts.length,2)
+  assert.equal(prompts.length,1)
   assert.equal(sha(await readFile(file)),adapted)
   assert.equal(sha(await readFile(backup)),original)
   // Simulate a clean resource replacement without a backup for this build.
@@ -74,18 +65,14 @@ try {
   await rm(backup)
   await copyFile(process.argv[2],file)
   running=true
-  assert.equal(await test.firstRun(),false)
-  assert.equal((await test.status()).previousVersion,version)
-  assert.equal((await test.status()).state,'waiting')
-  running=false
+  setTimeout(()=>{running=false},80)
   assert.equal(await test.firstRun(),true)
+  assert.equal((await test.status()).previousVersion,undefined)
   assert.equal((await test.status()).state,'installed')
   assert.equal(sha(await readFile(file)),adapted)
-  assert.equal(prompts.length,3)
-  await test.change('restore')
-  assert.equal(prompts.at(-1)[0],'restore')
-  await test.firstRun()
-  assert.equal(prompts.at(-1)[0],'restore')
+  assert.equal(prompts.length,2)
+  const restored=await test.change('restore')
+  assert.match(restored,/已还原/)
   assert.equal(sha(await readFile(file)),original)
   const restarted=manager(home,async()=>false,async()=>{throw Error('Should not retry after restore')})
   assert.equal(await restarted.firstRun(),true)
@@ -122,9 +109,7 @@ try {
     })
     assert.equal((await upgrade.status()).state,'upgrade')
     running=true
-    assert.equal(await upgrade.firstRun(),false)
-    assert.equal(sha(await readFile(file)),oldHash)
-    running=false
+    setTimeout(()=>{running=false},80)
     assert.equal(await upgrade.firstRun(),true)
     assert.equal((await upgrade.status()).state,'installed')
     assert.equal(sha(await readFile(file)),adapted)

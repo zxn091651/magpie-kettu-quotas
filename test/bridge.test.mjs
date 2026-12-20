@@ -831,3 +831,29 @@ test('90-day gateway totals follow explicit Android usage consent and persist ac
     if(!patch) assert.equal(reopened.prefs.android,false)
   }
 })
+
+test('custom usage range rejects future start dates and accepts past ranges',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-range-'))
+  const usageDb=join(dir,'usage.db')
+  const db=await fixtureDatabase(usageDb)
+  db.exec('CREATE TABLE usage (source,session_id,model,at,input,output,reasoning,cache_read,cache_write,cache_write_1h,cost,agent_id,project,turn)')
+  db.close()
+  const upstream=createServer((req,res)=>res.end('[]'))
+  await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
+  const app=await start({dir,port:0,usageDb,magpieUrl:'127.0.0.1:'+upstream.address().port},
+    {status:async()=>({state:'installed',version:'0.1.85'})})
+  t.after(async()=>{await app.close(); upstream.close(); await rm(dir,{recursive:true,force:true})})
+  await app.ready
+  const url='http://127.0.0.1:'+app.port
+  const token=(await (await fetch(url)).text()).match(/data-ui-token="([a-z0-9]+)"/)[1]
+  const headers={'X-UI-Token':token,'Content-Type':'application/json'}
+  const futureFrom=Date.now()+2*86400000
+  const bad=await fetch(url+'/usage-range',{method:'POST',headers,body:JSON.stringify({from:futureFrom,to:futureFrom+86400000})})
+  assert.equal(bad.status,400)
+  const pastTo=new Date().setHours(0,0,0,0)
+  const pastFrom=pastTo-86400000
+  const ok=await fetch(url+'/usage-range',{method:'POST',headers,body:JSON.stringify({from:pastFrom,to:pastTo})})
+  assert.equal(ok.status,200)
+  const cleared=await fetch(url+'/usage-range',{method:'POST',headers,body:JSON.stringify({clear:true})})
+  assert.equal(cleared.status,204)
+})

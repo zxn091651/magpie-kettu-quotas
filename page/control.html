@@ -211,6 +211,9 @@ details[open]>:not(summary){animation:unfold .5s var(--ease) both}
   .chips{flex-basis:100%}
   #advanced summary small{display:none}
 }
+ .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ .starLink{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid color-mix(in srgb,var(--blue) 42%,transparent);border-radius:999px;background:color-mix(in srgb,var(--blue) 12%,transparent);color:var(--text);text-decoration:none;font-weight:600;white-space:nowrap}
+ .starLink:hover{background:color-mix(in srgb,var(--blue) 22%,transparent);transform:translateY(-1px)}
 @media (prefers-reduced-motion:reduce){
   *,*:before,*:after{animation:none!important;transition-duration:.15s!important}
   button:active:enabled{transform:none}
@@ -224,7 +227,7 @@ details[open]>:not(summary){animation:unfold .5s var(--ease) both}
 }
 </style></head>
 <body><main>
-<header><div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.5.29</p></div></div>
+<header><div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Magpie · Kettu用量额度同步</h1><p>v0.6.0</p><a class="starLink" href="https://github.com/zxn091651/magpie-kettu-quotas" target="_blank" rel="noopener noreferrer">⭐ 给项目点个 Star</a></div></div>
 <div class="tools"><span class="running waiting" id="status" role="status">正在读取 Magpie…</span><button id="refresh">刷新</button></div></header>
 <div id="message" role="status" hidden></div>
 <section><div class="row"><div class="title"><h2>连接</h2><span id="connection">正在检查 Kettu…</span></div>
@@ -249,11 +252,12 @@ details[open]>:not(summary){animation:unfold .5s var(--ease) both}
 </div>
 <p class="tiny" id="phoneHelp" hidden></p>
 <details id="details"><summary>接入说明与本机路径</summary>
-<p id="location"></p><p>首次接入或升级适配时，请完全退出 Kettu。在 Windows 中明确同意后才会备份并修改 app.asar，包括用量页和设备会话模块。取消或超时后可手动接入。显示「已接入」后打开 Kettu，在「用量 → 套餐限额」查看。</p>
-<p>遇到高于已验证范围的正式版，插件会自动检查兼容性。检查通过后可在 Windows 选择「仅本次允许兼容并接入」，默认不允许。新版本仍可能无法启动，遇到异常请退出 Kettu 后点击「还原kettu原生用量页」。这会恢复原版 app.asar，之后不会自动重新接入。不同构建单独备份，请勿跨版本还原。可在插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>
+<p id="location"></p><p>首次接入或升级适配时，Windows 会先显示本机确认窗口。确认后请完全退出 Kettu，插件才会备份并修改 app.asar，包括用量页和设备会话模块。取消或超时后可手动接入。显示「已接入」后再打开 Kettu，在「用量 → 套餐限额」查看。</p>
+<p>遇到高于已验证范围的正式版，插件会自动检查兼容性并列出可用功能。通过检查后仍会先显示 Windows 确认窗口，确认后等待你退出 Kettu，再写入通过检查的部分。兼容接入无法保证所有功能正常，暂时无法匹配的功能会保留 Kettu 原生显示。遇到异常请退出 Kettu 后点击「还原kettu原生用量页」。不同构建单独备份，请勿跨版本还原。可在插件选项中设置 kettuDir。插件不会自动关闭 Kettu。</p></details></section>
 <section id="usagePanel">
 <div class="row"><div class="title"><h2>用量同步</h2><small id="usageStatus" role="status"></small></div>
-<div class="tabs" id="usageRange" aria-label="统计时间"><button data-range="1" aria-pressed="true">今日</button><button data-range="-1">昨日</button><button data-range="7">7 天</button><button data-range="30">30 天</button><button data-range="90">90 天</button></div></div>
+<div class="tabs" id="usageRange" aria-label="统计时间"><button data-range="1" aria-pressed="true">今日</button><button data-range="-1">昨日</button><button data-range="7">7 天</button><button data-range="30">30 天</button><button data-range="90">90 天</button><button data-range="365">1 年</button><button data-range="all">全部</button></div></div>
+<div class="tools" id="customRange"><label>自定义 <input id="rangeFrom" type="date"></label><span>至</span><label><span class="sr-only">结束日期</span><input id="rangeTo" type="date"></label><button id="rangeApply">查询</button><small id="rangeHint"></small></div>
 <p class="tiny">读取本机网关日志、Magpie 导出的客户端用量、Kettu 用量库、接入配置和配对电脑信息。自动对照本机用量，通过 Kettu 的配对连接读取在线电脑的模型汇总。仅在本机暂存，不写入 Kettu 用量数据库。</p>
 <div class="tools subrow"><label>Kettu 图表数据源<select id="chartMode">
 <option value="smart">智能合并</option><option value="native">仅 Kettu</option><option value="magpie">仅 Magpie</option>

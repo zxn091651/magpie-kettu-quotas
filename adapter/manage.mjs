@@ -11,6 +11,7 @@ const exec = promisify(execFile)
 const system = (...parts) => join(process.env.SystemRoot || 'C:/Windows','System32',...parts)
 export const backupFor = (file, target) => file + '.magpie-' + target.version +
   (target.experimental || !['0.1.65','0.1.67'].includes(target.version) ? '-'+target.original.slice(0,16) : '') + '.bak'
+const restoredMarker = (file,target) => file + '.magpie-restored-' + target.version + '-' + target.original.slice(0,16)
 const cache = new Map()
 
 async function digest(file, fresh = false) {
@@ -33,6 +34,11 @@ async function digest(file, fresh = false) {
 async function missingOrHash(file, fresh) {
   try { return await digest(file,fresh) }
   catch (err) { if (err.code === 'ENOENT') return null; throw err }
+}
+
+async function hasRestoredMarker(file,target) {
+  try { return (await readFile(restoredMarker(file,target),'utf8')).trim()===target.original }
+  catch { return false }
 }
 
 // Cache small analysis results only. Never retain the ASAR or syntax trees.
@@ -70,8 +76,24 @@ async function checkClosed() {
   if (/Kettu\.exe/i.test(stdout)) throw Object.assign(Error('请先从系统托盘完全退出 Kettu，再重试。'), {code:'KETTU_RUNNING'})
 }
 
-// A newer build has a dedicated one-use opt-in instead of the normal Yes/No.
-// No default accept action. Closing, Escape and timeout all decline.
+async function waitForClosed(ensureClosed, timeout=120000) {
+  const deadline=Date.now()+timeout
+  while(true) {
+    try {
+      await ensureClosed()
+      return
+    } catch(error) {
+      if(error?.code!=='KETTU_RUNNING') throw error
+      if(Date.now()>=deadline)
+        throw Object.assign(Error('Windows 确认已完成，但 Kettu 仍在运行，未修改文件。请完全退出 Kettu 后重新接入。'),{code:'TIMEOUT'})
+      await new Promise(resolve=>setTimeout(resolve,500))
+    }
+  }
+}
+
+// A newer build uses the same local confirmation as a verified build. The
+// compatibility check starts automatically, while every write still needs a
+// visible Windows confirmation.
 const compatibilityDialog=`
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
@@ -86,9 +108,9 @@ public static class MagpiePrompt {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
   public static bool Displayed(IntPtr hwnd) {
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
     int cloaked;
-    return IsWindowVisible(hwnd) && !IsIconic(hwnd)
-      && DwmGetWindowAttribute(hwnd, 14, out cloaked, sizeof(int)) == 0 && cloaked == 0;
+    return DwmGetWindowAttribute(hwnd, 14, out cloaked, sizeof(int)) != 0 || cloaked == 0;
   }
 }
 '@
@@ -135,7 +157,12 @@ $form.Add_Shown({
   $no.Select()
   $form.Refresh()
   $screen = [System.Windows.Forms.Screen]::FromControl($form).WorkingArea
-  if (-not [MagpiePrompt]::Displayed($form.Handle) -or -not $screen.IntersectsWith($form.Bounds)) {
+  # DWM cloaking is unavailable in some remote-desktop sessions. Treat a
+  # visible, non-minimized form on any working screen as displayed instead of
+  # closing it because an optional compositor query failed.
+  if (-not [System.Windows.Forms.Screen]::AllScreens -or
+      -not [MagpiePrompt]::Displayed($form.Handle) -or
+      -not $screen.IntersectsWith($form.Bounds)) {
     $form.Tag = "HIDDEN"
     $form.Close()
     return
@@ -177,8 +204,8 @@ async function confirmLocally(action, file, target, shown=()=>{}, signal) {
   const text = action === 'install'
     ? '将先备份并校验原版，再修改 app.asar，包括套餐限额和设备会话模块。支持远程对照的构建会定期读取在线配对电脑的用量汇总。手机同步默认关闭，保留此前的选择。在 Magpie 分别勾选后，所有已配对的 Kettu App (Android) 可接收遮挡邮箱的额度或全部网关用量汇总，包括远程和未归属调用。支持项目同步的构建还会发送匹配到的本机和远端项目目录名。'
     : '要移除 Magpie 额度接入并还原 Kettu 原版资源吗？'
-  const note = 'Kettu '+target.version+' · '+(target.experimental?'未验证构建':'已核对原版')+' SHA-256 '+target.original.slice(0,16)+'…'
-  const question=newer?'是否允许针对这个未验证构建进行本次兼容接入？仅接入通过结构检查的功能，仍可能导致 Kettu 无法启动。授权不保存。接入会保留至更新或在 Magpie 中移除。':
+  const note = 'Kettu '+target.version+' · '+(target.experimental?'兼容接入':'已核对原版')+' SHA-256 '+target.original.slice(0,16)+'…'
+  const question=newer?'是否允许接入通过结构检查的功能？兼容接入无法保证所有功能正常，暂时无法匹配的功能会保留 Kettu 原生显示。':
     action==='install'?'允许安装 Magpie 额度与用量图表适配吗？':'请确认还原备份。'
   const features=newer && target.features
   const scope=features?[
@@ -188,15 +215,15 @@ async function confirmLocally(action, file, target, shown=()=>{}, signal) {
     features.android && '同步额度会遮挡邮箱。',
     features.androidUsage && '同步用量包含全部网关汇总、远程和未归属调用，以及匹配到的本机和远端项目目录名。',
   ].filter(Boolean).join(''):text
-  const message = [note, question, scope, file, '请保持 Kettu 完全退出。'].join('\n\n')
-  const label=newer?'仅本次允许兼容并接入':action==='install'?'允许本次接入':'还原原版'
+  const message = [note, question, scope, file, '确认后请从系统托盘完全退出 Kettu，插件才会写入文件。'].join('\n\n')
+  const label=action==='install'?'允许本次接入':'还原原版'
   const encoded=Buffer.from(compatibilityDialog,'utf16le').toString('base64')
   const unavailable=()=>promptFailure('DIALOG','Windows 确认窗口未能正常显示或返回结果，未修改 Kettu。请检查 PowerShell 是否可用后重试。')
   return new Promise((resolve,reject)=>{
     let visible=false, output='', opening
     const child=execFile(system('WindowsPowerShell','v1.0','powershell.exe'),
-      ['-NoProfile','-NonInteractive','-STA','-EncodedCommand',encoded], {
-        windowsHide:true,timeout:140000,env:{...process.env,MAGPIE_CONFIRM_TEXT:message,MAGPIE_ALLOW_LABEL:label},
+      ['-NoProfile','-ExecutionPolicy','Bypass','-STA','-EncodedCommand',encoded], {
+        windowsHide:false,timeout:150000,env:{...process.env,MAGPIE_CONFIRM_TEXT:message,MAGPIE_ALLOW_LABEL:label},
       },(error,stdout)=>{
         clearTimeout(opening)
         if(signal?.aborted) return resolve(false)
@@ -207,7 +234,7 @@ async function confirmLocally(action, file, target, shown=()=>{}, signal) {
         if(result!=='SHOWN ALLOW_ONCE') return reject(unavailable())
         resolve(true)
       })
-    opening=setTimeout(()=>{ if(!visible) { reject(unavailable()); child.kill() } },15000)
+    opening=setTimeout(()=>{ if(!visible) { reject(unavailable()); child.kill() } },30000)
     signal?.addEventListener('abort',()=>child.kill(),{once:true})
     child.stdout.on('data',chunk=>{
       output+=chunk
@@ -224,7 +251,7 @@ export async function replaceArchive(action, path, ensureClosed = checkClosed, c
   return replaceChecked(action,path,ensureClosed,confirm)
 }
 
-async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview) {
+async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview,onInstalling) {
   if (!['install','restore'].includes(action)) throw Error('不支持的操作')
   const file = await realpath(path)
   if (basename(file) !== 'app.asar' || file.toLowerCase() !== resolve(path).toLowerCase())
@@ -237,7 +264,6 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview
        previous!==trialHash) throw Error('构建已变化，请刷新后重新确认。')
     // The first probe is read-only, so coverage can be shown before exit.
     // Subsequent retries wait for exit before rebuilding the verified edits.
-    if(!preview) await ensureClosed()
     const data=await readFile(file)
     if(sha(data)!==trialHash) throw Error('检查期间资源已变化。')
     try { trial=prepareTrial(data) }
@@ -246,7 +272,6 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview
     preview?.(target.features)
   }
   if (target.reason) throw Error(target.reason)
-  await ensureClosed()
   const {original,adapted} = target
   const upgrading = target.previous.includes(previous)
   const backup = backupFor(file,target)
@@ -262,7 +287,8 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview
   // All entry points (including upgrades and the CLI) require an explicit
   // local Yes before creating even the backup or a temporary file.
   if (await confirm(action,file,target) !== true) return false
-  await ensureClosed()
+  await waitForClosed(ensureClosed)
+  onInstalling?.()
   if (await digest(file,true) !== previous) throw Error('确认期间资源已变化，停止写入。')
   let result
   if (action === 'install') {
@@ -288,6 +314,8 @@ async function replaceChecked(action,path,ensureClosed,confirm,trialHash,preview
     await unlink(tmp).catch(()=>{})
   }
   if (await digest(file,true) !== expected) throw Error('替换后校验失败，请保留备份并检查安装目录。')
+  if(action==='restore') await writeFile(restoredMarker(file,target),original,{flag:'w'})
+  else await unlink(restoredMarker(file,target)).catch(()=>{})
   return true
 }
 
@@ -314,15 +342,15 @@ async function detect(root) {
     const {version}=target
     const saved=await missingOrHash(backupFor(file,{version,original:hash,experimental:true}))
     if(saved!==null && saved!==hash) return {state:'backup',file,version}
-    return {state:'newer',file,version,hash,hasBackup:saved!==null}
+    return {state:'newer',file,version,original:hash,hash,hasBackup:saved!==null}
   }
   if (target.reason) return {state:'unsupported',file,...target}
   const {original,version} = target
   const backup = await missingOrHash(backupFor(file,target))
   if ((backup || hash !== original) && backup !== original) return {state:'backup',file}
   const state=target.previous.includes(hash)?'upgrade':hash===original?'ready':'installed'
-  return {state,file,version,hasBackup:!!backup,hash,
-    ...(!target.experimental && ['0.1.82','0.1.83','0.1.84','0.1.85'].includes(version)?{features:fullCoverage}:{}),
+  return {state,file,version,original,hasBackup:!!backup,hash,
+    ...(!target.experimental && ['0.1.82','0.1.83','0.1.84','0.1.85','0.1.86'].includes(version)?{features:fullCoverage}:{}),
     ...(target.experimental?{experimental:true,worker:target.worker,
       ...(target.features?{features:target.features,coverage:describe(target.features)}:{})}:{})}
 }
@@ -352,28 +380,26 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
     const kind={INCOMPATIBLE:'unsupported',DIALOG:'dialogError',TIMEOUT:'timedOut'}[error.code]
     show(hash,kind||'blocked',(kind || error.code==='KETTU_RUNNING')?error.message:undefined)
   }
-  async function install(info) {
+  async function runAction(action,info) {
     const {file,hash,state}=info
-    const newer=state==='newer'
+    const newer=action==='install' && state==='newer'
     if(hash!==phaseHash) show(hash,'')
     const probe=newer && !features
     if(probe) show(hash,'checking')
-    // While Kettu stays open, do not hash 150+ MB on every five-second tick.
-    if(newer && !probe && phase==='waiting') await ensureClosed()
-    return replaceChecked('install',file,ensureClosed,async (action,path,target)=>{
-      features=target.features
+    return replaceChecked(action,file,ensureClosed,async (op,path,target)=>{
+      if(action==='install') features=target.features
       const controller=new AbortController()
       prompt={id:randomUUID(),controller}
       const shown=()=>show(hash,'confirming')
       if(confirm===confirmLocally) show(hash,'opening')
       else shown()
       try {
-        const allowed=await confirm(action,path,target,shown,controller.signal)
+        const allowed=await confirm(op,path,target,shown,controller.signal)
         if (controller.signal.aborted || allowed!==true) return false
-        show(hash,'installing')
+        show(hash,'waitingExit')
         return true
       } finally { prompt=undefined }
-    },newer?hash:undefined,probe?selected=>{features=selected}:undefined)
+    },newer?hash:undefined,probe?selected=>{features=selected}:undefined,()=>show(hash,'installing'))
   }
   return {
     onChange(fn) { changed=fn },
@@ -386,7 +412,7 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
       try {
         const result = await observe()
         if (result.state==='newer') result.newer=true
-        if (['ready','upgrade','newer'].includes(result.state) && result.hash===phaseHash && phase) {
+        if (['ready','upgrade','newer','installed'].includes(result.state) && result.hash===phaseHash && phase) {
           result.state=phase
           if(failure) result.reason=failure
           if(phase==='unsupported') result.features=Object.fromEntries(Object.keys(featureNames).map(k=>[k,false]))
@@ -414,11 +440,11 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         }
         if (hash && hash===settled) return true
         if (!['ready','upgrade','newer'].includes(state)) return true
-        // If Kettu reopened during preparation we already have our backup.
-        // Another plugin instance may have restored this build. If the exact
-        // backup is still there, require manual reconnection in that case.
-        if (hasBackup && (state==='newer' || (state==='ready' && hash!==waiting))) return true
-        const installed=await install(info)
+        // A verified backup is a recovery resource, not proof that the
+        // current native archive was reconnected. A restored native build
+        // must still be allowed to open the local confirmation dialog.
+        if ((state==='ready' || state==='newer') && hasBackup && await hasRestoredMarker(info.file,info)) return true
+        const installed=await runAction('install',info)
         show(hash,installed?'':'declined')
         await observe()
         // Do not ask again for the same build, including after cancellation.
@@ -427,7 +453,7 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
         return true
       } catch (error) {
         // A new build may wait for exit only *before* the one-use prompt.
-        if (error.code === 'KETTU_RUNNING' && (phase!=='installing' || identify(current))) {
+        if (error.code === 'KETTU_RUNNING' && (!['waitingExit','installing'].includes(phase) || identify(current))) {
           waiting=current
           show(current,'waiting')
           return false
@@ -452,7 +478,7 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
           settled=hash
           waiting=undefined
           try {
-            if(!await install(info)) {
+            if(!await runAction('install',info)) {
               show(hash,'declined')
               return '已取消，未修改 Kettu。'
             }
@@ -461,7 +487,18 @@ export function manager(root, confirm = confirmLocally, ensureClosed = checkClos
             if(['INCOMPATIBLE','DIALOG','TIMEOUT'].includes(error.code)) return error.message
             throw error
           }
-        } else if(!await replaceArchive(action,file,ensureClosed,confirm)) return '已取消，未修改 Kettu。'
+        } else {
+          try {
+            if(!await runAction('restore',info)) {
+              show(hash,'')
+              return '已取消，未修改 Kettu。'
+            }
+          } catch(error) {
+            show(hash,'')
+            if(['DIALOG','TIMEOUT'].includes(error.code)) return error.message
+            throw error
+          }
+        }
         if(action==='restore') lastInstalled=undefined
         settled=waiting=undefined
         show(hash,'')
