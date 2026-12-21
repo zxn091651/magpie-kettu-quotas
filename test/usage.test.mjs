@@ -4,7 +4,7 @@ import {gzipSync} from 'node:zlib'
 import {mkdtemp,mkdir,writeFile,appendFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {logReader,reconcile,usageReader,pairedAddresses} from '../lib/usage.mjs'
+import {logReader,reconcile,reconcileWithLogs,usageReader,pairedAddresses} from '../lib/usage.mjs'
 import {clientRows,clientCache,usageId,normalizedHost} from '../lib/client-usage.mjs'
 import {usageOverview,chartBuckets,remoteTotals,androidAdjustments} from '../lib/dashboard.mjs'
 import {preferences,report} from '../lib/cards.mjs'
@@ -910,4 +910,63 @@ test('logReader isolates corrupt archives and enforces exact vs exceeded byte bu
   assert.equal(capped.truncated,true)
   assert.equal(capped.rows.filter(r=>r.input===11).length,3)
   assert.equal(capped.rows.filter(r=>r.input===22).length,1)
+})
+
+test('reconcileWithLogs deduplicates local source=log calls 1-to-1 and skips client log duplicates',()=>{
+  const at=start+60000
+  const gateway=[
+    // Exact local match to Kettu source='log' codex row (2s drift)
+    {at,model:'gpt-6.3-astra',session:'s1',alias:'s1',client:'127.0.0.1',loopback:true,duration:0,
+      input:100,output:20,cacheRead:500,cacheWrite:0,cacheWrite1h:0},
+    // Genuine extra local call absent from Kettu source='log'
+    {at:at+5000,model:'gpt-6.2-sol',session:'',alias:'',client:'127.0.0.1',loopback:true,duration:0,
+      input:30,output:10,cacheRead:0,cacheWrite:0,cacheWrite1h:0},
+    // Remote peer call with identical counters must NOT consume local source='log' row
+    {at:at+1000,model:'gpt-6.3-astra',session:'s1',alias:'s1',client:'10.0.0.9',loopback:false,duration:0,
+      input:100,output:20,cacheRead:500,cacheWrite:0,cacheWrite1h:0},
+    // Local call for a non-log agent (claude-code) stays on source='kettu' path
+    {at:at+10000,model:'claude-sonnet-5-5',session:usageId('op1'),alias:usageId('op1'),client:'127.0.0.1',loopback:true,duration:0,usageClient:'claude-code',
+      input:50,output:5,cacheRead:0,cacheWrite:0,cacheWrite1h:0},
+  ]
+  const nativeKettu=[
+    // Should be ignored because codex is in logAgents
+    {agent_id:'codex',project:'E:\\proj',turn:1,session_id:'s1',model:'gpt-6.3-astra',at:at+3000,
+      input:999,output:999,reasoning:0,cache_read:0,cache_write:0,cache_write_1h:0,cost:null},
+    // Non-log agent claude-code stays in nativeKettu
+    {agent_id:'claude-code',project:'E:\\proj',turn:1,session_id:'op1',model:'claude-sonnet-5-5',at:at+11000,
+      input:50,output:5,reasoning:0,cache_read:0,cache_write:0,cache_write_1h:0,cost:null},
+  ]
+  const nativeLogs=[
+    {agent_id:'codex',project:'E:\\proj',turn:0,session_id:'s1',model:'gpt-6.3-astra',at:at+2000,
+      input:100,output:20,reasoning:0,cache_read:500,cache_write:0,cache_write_1h:0,cost:null},
+  ]
+  const clients=[
+    // Duplicate CLI log for codex (already in logAgents) must be skipped
+    {key:'c1',agent:'codex',session:'s1',model:'gpt-6.3-astra',at:at+2000,duration:0,
+      input:100,output:20,cacheRead:500,cacheWrite:0,cacheWrite1h:0},
+    // Independent non-Kettu client row must survive
+    {key:'t1',agent:'t3code',session:'t1',model:'gpt-6.2-sol',at:at+8000,duration:0,
+      input:7,output:3,cacheRead:0,cacheWrite:0,cacheWrite1h:0},
+  ]
+  const addresses=new Map([['10.0.0.9',{host:'peer-a',since:1}]])
+  const hints={'claude-code':{kind:'magpie',modified:0}}
+  const res=reconcileWithLogs(gateway,nativeKettu,nativeLogs,now,0,hints,addresses,new Map(),clients)
+  assert.deepEqual(res.logAgents,['codex'])
+  assert.equal(res.buckets.filter(b=>b.logMatched && b.state==='matched').length,1)
+  assert.equal(res.buckets.filter(b=>b.logMatched && b.state==='matched')[0].input,100)
+  // Remote call stayed extra and did not consume the local log row
+  assert.ok(res.buckets.some(b=>b.state==='extra' && b.local===false && /^[a-f0-9]{32}$/.test(b.peer) && b.input===100))
+  // Local extra call stayed extra
+  assert.ok(res.buckets.some(b=>b.state==='extra' && b.model==='gpt-6.2-sol' && b.input===30))
+  // t3code client row survived while duplicate codex client row was dropped
+  assert.ok(res.buckets.some(b=>b.fromLog && b.input===7))
+  assert.ok(!res.buckets.some(b=>b.fromLog && b.input===100))
+  // codex produced NO covered deduction (only claude-code did)
+  assert.equal(res.covered.length,1)
+  assert.equal(res.covered[0].model,'claude-sonnet-5-5')
+  // usageOverview: native = codex log (620) + claude-code kettu (55) = 675;
+  // smart = codex log (620) + matched claude-code (55) + extra (40 + 620 + 10) = 1345 (no double-count of logMatched 620!)
+  const stats=usageOverview(res,{})
+  assert.equal(stats.periods[1].overall.native.tokens,675)
+  assert.equal(stats.periods[1].overall.smart.tokens,1345)
 })

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { runInNewContext } from 'node:vm'
-import { snapshot, report } from '../lib/cards.mjs'
+import { snapshot, report, kettuQuotas, kettuIdentityHash, fitKettuPayload } from '../lib/cards.mjs'
 import { start as startService, gateway } from '../lib/service.mjs'
 import { magpieCards, useMagpieQuotas } from '../adapter/native.mjs'
 import { build } from '../adapter/archive.mjs'
@@ -856,4 +856,60 @@ test('custom usage range rejects future start dates and accepts past ranges',asy
   assert.equal(ok.status,200)
   const cleared=await fetch(url+'/usage-range',{method:'POST',headers,body:JSON.stringify({clear:true})})
   assert.equal(cleared.status,204)
+})
+
+test('GET /v1/kettu/quotas emits official Kettu v1 schema with SHA-256 identity hash and brand filter',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'magpie-kettu-v1-'))
+  const sample=[
+    {provider:'claude',plan:'pro',user:'alice@example.org',last:true,
+      windows:[{name:'5 hours',used:15,resetsAt:later},{name:'7 days',used:92,resetsAt:later}]},
+    {provider:'codex',plan:'pro',user:'bob@example.org',last:true,
+      windows:[{name:'daily',limit:200,amount:50,unit:'requests',resetsAt:later}]},
+    {provider:'codex',plan:'pro',user:'carol@example.org',last:false,
+      windows:[{name:'daily',limit:200,amount:150,unit:'requests',resetsAt:later}]},
+    {provider:'agy-cli',plan:'ultra',user:'dave@example.org',last:true,
+      windows:[{name:'Gemini · 5 hours',used:100,resetsAt:later}]},
+  ]
+  const payload=kettuQuotas(sample,{mode:'both',syncSeconds:20},now)
+  assert.equal(payload.version,1)
+  assert.equal(payload.nextRefreshSeconds,20)
+  assert.ok(!JSON.stringify(payload).includes('alice@example.org'))
+  assert.ok(!JSON.stringify(payload).includes('bob@example.org'))
+  const claudeCard=payload.cards.find(c=>c.brand==='claude')
+  assert.ok(claudeCard)
+  assert.equal(claudeCard.accountIdentityHash,kettuIdentityHash('claude','alice@example.org'))
+  assert.equal(claudeCard.limits[0].state,'ok')
+  assert.equal(claudeCard.limits[1].state,'warning')
+  assert.equal(typeof claudeCard.limits[0].resetsAt,'number')
+  const pooledCodex=payload.cards.find(c=>c.brand==='codex'&&c.pooled)
+  assert.deepEqual(pooledCodex.pooled,{count:2})
+  assert.equal(pooledCodex.accountIdentityHash,undefined)
+  assert.deepEqual(pooledCodex.limits[0].amount,{used:200,total:400,unit:'requests'})
+  const agyCard=payload.cards.find(c=>c.brand==='antigravity')
+  assert.equal(agyCard.limits[0].state,'reached')
+  assert.ok(Buffer.byteLength(fitKettuPayload({version:1,nextRefreshSeconds:60,cards:Array.from({length:80},(_,i)=>({...claudeCard,id:'c'+i,title:'X'.repeat(120),limits:Array.from({length:16},(_,j)=>({...claudeCard.limits[0],window:'w'+j,label:'L'.repeat(80)}))}))}))<=131072)
+
+  const upstream=createServer((req,res)=>{
+    res.writeHead(200,{'Content-Type':'application/json'})
+    res.end(JSON.stringify({data:sample}))
+  })
+  await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve))
+  const app=await start({dir,port:0,magpieUrl:'127.0.0.1:'+upstream.address().port},
+    {status:async()=>({state:'unsupported'})})
+  t.after(async()=>{await app.close(); upstream.close(); await rm(dir,{recursive:true,force:true})})
+  await app.ready
+  const url='http://127.0.0.1:'+app.port
+  const resp=await fetch(url+'/v1/kettu/quotas')
+  assert.equal(resp.status,200)
+  const body=await resp.json()
+  assert.equal(body.version,1)
+  assert.equal(body.cards.length,payload.cards.length)
+  const filtered=await (await fetch(url+'/v1/kettu/quotas?brand=claude')).json()
+  assert.equal(filtered.cards.length,1)
+  assert.equal(filtered.cards[0].brand,'claude')
+  const agyFiltered=await (await fetch(url+'/v1/kettu/quotas?provider=agy-cli')).json()
+  assert.equal(agyFiltered.cards.length,1)
+  assert.equal(agyFiltered.cards[0].brand,'antigravity')
+  const postResp=await fetch(url+'/v1/kettu/quotas',{method:'POST'})
+  assert.equal(postResp.status,405)
 })
