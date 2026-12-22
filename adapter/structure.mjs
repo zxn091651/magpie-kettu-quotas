@@ -110,8 +110,8 @@ function usagePanel(text) {
       }
       const cards=id(prop(decl.id,'cards'))
       const factory=id(result?.callee), args=result?.arguments?.map(id)
-      requireMatch(cards && factory && args?.length===5 && args.every(Boolean) &&
-        new Set(args).size===5 && !fn.async && !fn.generator,'用量参数')
+      requireMatch(cards && factory && (args?.length===5 || (memoized && args?.length===6)) && args.every(Boolean) &&
+        new Set(args).size===args.length && !fn.async && !fn.generator,'用量参数')
       const [hosts,,,,now]=args
       const locals=declarations(list)
       for(const name of [hosts,now]) requireMatch(locals.some(d=>id(d.id)===name &&
@@ -150,18 +150,19 @@ function usagePanel(text) {
         requireMatch(/^\s*,\s*$/.test(sep),'额度声明边界')
         edit=[decl.end,following.start,';'+push+stmt.kind+' ']
       } else edit=[stmt.end,stmt.end,';'+push]
-      matches.push({ref,exported,edit})
+      matches.push({ref,exported,edit,arity:args.length})
     }
   }
   return one(matches,'用量组件')
 }
 
-function ringFunction(text,exported) {
+function ringFunction(text,exported,arity) {
   const {body}=syntax(text,true)
   const spec=one(body.filter(n=>n.type==='ExportNamedDeclaration'&&!n.source)
     .flatMap(n=>n.specifiers).filter(s=>id(s.exported)===exported),'卡片函数导出')
   const functions=body.filter(n=>n.type==='FunctionDeclaration')
-  const make=one(functions.filter(f=>id(f.id)===id(spec.local) && f.params.length===5),'卡片生成函数')
+  const make=one(functions.filter(f=>id(f.id)===id(spec.local) && f.params.length===arity &&
+    (arity===5 || (f.params[5]?.type==='AssignmentPattern' && f.params[5].right.type==='ObjectExpression' && !f.params[5].right.properties.length))),'卡片生成函数')
   const now=id(make.params[4])
   requireMatch(now && find(make,'ReturnStatement',n=>fields(n.argument,'cards','unreported','limitsOff')).length===1 &&
     find(make,'ForOfStatement',n=>id(n.right)===id(make.params[0]) &&
@@ -231,7 +232,7 @@ export function discover(modules,main,attempt=fn=>fn()) {
     const panel=usagePanel(modules.get(usage))
     const plans=usage.slice(0,usage.lastIndexOf('/')+1)+panel.ref.slice(2)
     requireMatch(plans!==usage && modules.has(plans),'模块关系')
-    layout.rings=ringFunction(modules.get(plans),panel.exported)
+    layout.rings=ringFunction(modules.get(plans),panel.exported,panel.arity)
     layout.panel=panel
     paths.plans=plans
   })

@@ -18,7 +18,7 @@ function part(text,start,end) {
 
 // Restrict each VM to the actual declarations called by this screen. Keep
 // minified names local to their own module, including React.memo components.
-function pick(text) {
+export function pick(text) {
   const defs=new Map()
   for(const node of syntax(text,true).body) {
     if(node.type==='FunctionDeclaration') defs.set(node.id.name,text.slice(node.start,node.end))
@@ -588,7 +588,8 @@ export async function verifyDevice(patched,paths,home,now) {
     const out=[],sent=[],port={onMessage:fn=>{port.deliver=fn},send:req=>sent.push(req)}
     const d=Object.assign(Object.create(DeviceSession.prototype),{device:{kind},port,
       outbox:{canResume:()=>true,push:async({value})=>out.push(value),detach:noop,attach:noop},
-      lastRequest:0,state:'open',resumable:true,connection:{},uploads:{dropUnfinished:noop},
+      lastRequest:0,state:'open',resumable:true,moved:{in:0,out:0},
+      connection:{takeBytes:()=>({in:0,out:0})},uploads:{dropUnfinished:noop},
       forwards:{observe:noop,dropConnections:noop},server:{options:{changed:noop}},titles:{request:noop,received:noop},
       noted:new Map(),pendingRequests:new Map(),now:Date.now,paceMs:2000,welcome:noop,welcomed:noop})
     bind.call(d,port)

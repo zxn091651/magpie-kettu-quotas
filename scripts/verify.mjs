@@ -20,9 +20,10 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
+  const v90=version==='0.1.90'||version==='0.1.91'
   const v86=version==='0.1.86'
   const v85=version==='0.1.85'
-  const v85like=v86||v85
+  const v85like=v90||v86||v85
   const v84=v85like||version==='0.1.84'
   const v83=version==='0.1.83'
   const v82=version==='0.1.82'
@@ -60,7 +61,11 @@ try {
   await writeFile(file,JSON.stringify({...sample,writtenAt:now-120000}))
   assert.equal((await listener()).length,0)
   await writeFile(join(dir,'package.json'),'{"type":"module"}')
-  let plans
+  let plans,render,verifyPlans
+  if(v90) {
+    const {verifyDesktop}=await import('./verify-090.mjs')
+    ;({plans,phoneProjection,verifyPlans}=await verifyDesktop(patched,paths,now,version))
+  } else {
   if (modern) {
     // 0.1.67 moved ring layout into a shared UI bundle. Run just its real
     // sorting, window labels, levels and timeline without launching Electron.
@@ -901,7 +906,7 @@ try {
   const section=v86?src.slice(src.indexOf('function ei(e,t)'),src.indexOf('var ti=9')):src.slice(src.indexOf('function '+component+'({used:e})'),src.indexOf(v84?'function xr(){':(v78||v80)?'function gr(){':v77?'function dr(){':v75?'function ur(){':modern?'function lr(){':'function cr(){'))
   const helpers=src.slice(src.indexOf('function magpieAccountKey('),src.indexOf('const __vite__mapDeps'))
   const existing={key:'original',rings:[],readAt:now}
-  const render=(items,hostId,native=[existing])=>{
+  render=(items,hostId,native=[existing])=>{
     if(v86) {
       const ctx={Et:()=>({kind:'all',hostId:null}),xe:()=>now,Ot:()=>[{hostId,agents:[]}],jt:()=>new Map(),
         vt:()=>null,On:fn=>fn({sort:'risk',order:[]}),o:()=>'',a:()=>[],u:{entries:[]},Qr:{},Zr:new Map(),
@@ -965,6 +970,7 @@ try {
   const rings=cards.flatMap(row=>row.props.card.rings)
   if(rings.some(r=>r.limit.resetsAt>now && r.limit.resetsAt<=now+7*86400000)) assert.ok(resets.props.resets.length)
   console.log('Usage component OK:',cards.length-1,'Magpie cards,',rings.length,'rings,',resets?.props?.resets.length||0,'upcoming resets')
+  }
   const providers=['codex','agy-cli','agy-cli','claude']
   const origin='http://127.0.0.1:3425'
   const stateDir=join(dir,'Kettu','state')
@@ -981,6 +987,8 @@ try {
     name:i?'Account':'Codex',tier:i?'AI Pro':'Pro 100',state:'ready',readAt:now,
     rings:plans.magpieNativeRings(row.limits,now),
   }))
+  if(v90) verifyPlans(sampleRows,originals)
+  else {
   const [unique,timeline]=render(sampleRows,null,originals)
   assert.equal(unique.length,4)
   originals.forEach((card,i)=>assert.equal(unique[i].props.card,card))
@@ -1032,6 +1040,7 @@ try {
     console.log('Desktop: popup 3 + 1, compact ring, local meter, remote isolation OK')
   }
   console.log('Deduplication OK: 7 -> 4 cards, 4 upcoming resets, original readings retained')
+  }
   // Run the built remote host's projection code with a mock Android session.
   // This tests the bundled code, including its on-disk opt-in and expiry.
   const remote=patched.bytes(paths.remote).toString()
@@ -1267,7 +1276,11 @@ try {
   }
   feed.stop()
   console.log('Android projection OK: preference gate, 3 native + 1 Magpie, expiry')
-  if(v84 || v83) {
+  if(v90) {
+    const {verifyDevice}=await import('./verify-083.mjs')
+    await verifyDevice(patched,paths,dir,now)
+    console.log('Android opt-in, revocation and resumable delivery OK')
+  } else if(v84 || v83) {
     const {verifyQuotas,verifyScope,verifyDevice}=await import('./verify-083.mjs')
     await verifyQuotas(patched,paths,dir,now,version)
     const checks=await Promise.allSettled([verifyScope(patched,paths,now,version),verifyDevice(patched,paths,dir,now)])
