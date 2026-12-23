@@ -28,7 +28,8 @@ const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=verified.version==='0.1.91'?'function L(){return ln(T(w.getState())':
+const anchor=verified.version==='0.1.98'?'function _0(){return gn(O(D.getState())':
+  verified.version==='0.1.91'?'function L(){return ln(T(w.getState())':
   verified.version==='0.1.90'?'function _m(){return on(T(E.getState())':
   verified.version==='0.1.88'?'function cm(){return an(E(D.getState())':
   verified.version==='0.1.86'?'function L(){return r(n(i.getState())':
@@ -43,15 +44,15 @@ const indexFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/ren
 const usageFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/renderer/assets').files).find(n=>/^usage-page-[\w-]+\.js$/.test(n))
 const remoteFile='out/main/chunks/'+Object.keys(entry('out/main/chunks').files).find(n=>
   /\.c?js$/.test(n) && !entry('out/main/chunks/'+n).unpacked && content('out/main/chunks/'+n).includes('clearStaleFocusedSessions'))
-const noSessions=verified.version==='0.1.91'
+const noSessions=['0.1.91','0.1.98'].includes(verified.version)
   ? mutate(indexFile,'{hasAgent:a,key:o,agent:s,model:c,provider:l}=','{hasAgent:a,key:o,agent:s,model:x,provider:l}=',drift)
   : verified.version==='0.1.81'
   ? mutate(indexFile,'function yge(){let e=U(e=>e.main)','function zge(){let e=U(e=>e.main)',drift)
   : ['0.1.88','0.1.90'].includes(verified.version)
   ? mutate(indexFile,'{hasAgent:a,key:o,agent:s,model:c}=','{hasAgent:a,key:o,agent:s,model:x}=',drift)
   : mutate(indexFile,'{hasAgent:n,key:r,agent:i,model:a}=','{hasAgent:n,key:r,agent:i,model:x}=',drift)
-const panelMarker=['0.1.86','0.1.88','0.1.90','0.1.91'].includes(verified.version)?'quota.cardsLabel':'plan-limits-title'
-const panelDrift=['0.1.86','0.1.88','0.1.90','0.1.91'].includes(verified.version)?'quota.cardsXXXXX':'plan-limits-XXXXX'
+const panelMarker=['0.1.86','0.1.88','0.1.90','0.1.91','0.1.98'].includes(verified.version)?'quota.cardsLabel':'plan-limits-title'
+const panelDrift=['0.1.86','0.1.88','0.1.90','0.1.91','0.1.98'].includes(verified.version)?'quota.cardsXXXXX':'plan-limits-XXXXX'
 const totalDrift=mutate(remoteFile,'clearStaleFocusedSessions','clearStaleFocusedXXXXXXXs',
   mutate(usageFile,panelMarker,panelDrift,noSessions))
 const corruptPkg=Buffer.from(raw)

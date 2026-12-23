@@ -214,6 +214,19 @@ export function discover(modules,main,attempt=fn=>fn()) {
     path.startsWith(prefix) && terms.every(word=>modules.get(path).includes(word))),part)
   const preload=candidates('out/preload/',['exposeInMainWorld','settings:get','device-host:restart'],'预加载模块')
   requireMatch(modules.has(main),'主进程入口')
+  // The newer Electron entrypoint primes the compile cache, then loads
+  // app.js synchronously. Only follow that exact loader in the same ASAR.
+  if(main==='out/main/index.js' && !modules.get(main).includes('settings:get')) {
+    const boot=modules.get(main)
+    const loader='(0, node_module.createRequire)(__filename)("./app.js");'
+    const root=syntax(boot), last=root.body.at(-1)
+    requireMatch(boot.startsWith('let node_module = require("node:module");') &&
+      last?.type==='ExpressionStatement' && boot.slice(last.start,last.end)===loader &&
+      find(root,'Identifier',n=>id(n)==='node_module').length===2 &&
+      find(root,'Literal',n=>n.value==='./app.js').length===1 &&
+      modules.has('out/main/app.js'),'主进程启动模块')
+    main='out/main/app.js'
+  }
   const paths={main,preload}
   const root=syntax(modules.get(main))
   const layout={paths,main:mainIPC(root),preload:preloadIPC(modules.get(preload))}

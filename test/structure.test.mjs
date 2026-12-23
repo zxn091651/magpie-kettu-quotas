@@ -124,6 +124,23 @@ test('ambiguous, missing, incompatible or altered modules never produce an archi
   assert.throws(()=>prepare(corrupt))
 })
 
+test('the compile-cache bootstrap must directly load the verified application module',()=>{
+  const f=fixture(),boot='out/main/index.js',app='out/main/app.js'
+  const modules=new Map(Object.entries(f))
+  modules.set(app,f[paths.main])
+  const loader='let node_module = require("node:module");\n(0, node_module.createRequire)(__filename)("./app.js");'
+  modules.set(boot,loader)
+  assert.equal(discover(modules,boot).paths.main,app)
+  for(const bad of [loader.replace('app.js','other.js'),loader+'run();',loader+loader,
+    loader.replace('__filename','other'),loader.replace('\n','node_module=other;\n')]){
+    modules.set(boot,bad)
+    assert.throws(()=>discover(modules,boot))
+  }
+  modules.set(boot,loader)
+  modules.delete(app)
+  assert.throws(()=>discover(modules,boot))
+})
+
 test('a CommonJS device session must be loaded exactly once from the main entry',()=>{
   const files=fixture(),remote='out/main/chunks/index-test.cjs'
   const declare='var remote_host_default = (0, path.join)(__dirname, "./chunks/index-test.cjs");'
@@ -162,8 +179,8 @@ test('0.1.78 session-only replay keeps its own holding and model selector',()=>{
 })
 
 test('only stable releases strictly above the verified range qualify for automatic checks',()=>{
-  for(const version of ['0.1.92','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
-  for(const version of ['0.1.91','0.1.91-beta.1','0.1.90','0.1.90-beta.1','0.1.89','0.1.88','0.1.88-beta.1','0.1.87','0.1.86','0.1.86-beta.1','0.1.85','0.1.85-beta.1','0.1.84','0.1.84-beta.1','0.1.83','0.1.83-beta.1','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
+  for(const version of ['0.1.99','0.1.100','0.2.0','1.0.0']) assert.ok(isNewerRelease(version))
+  for(const version of ['0.1.98','0.1.98-beta.1','0.1.97','0.1.92','0.1.91','0.1.91-beta.1','0.1.90','0.1.90-beta.1','0.1.89','0.1.88','0.1.88-beta.1','0.1.87','0.1.86','0.1.86-beta.1','0.1.85','0.1.85-beta.1','0.1.84','0.1.84-beta.1','0.1.83','0.1.83-beta.1','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.72','0.1.9','0.1.074','0.1.82-beta.1','1.2.3-dev',undefined,'bad'])
     assert.equal(isNewerRelease(version),false)
 })
 
@@ -188,7 +205,7 @@ test('incompatible structures and same-version repacks block automatic, manual a
     for(const [version,raw,newer] of [
       ['1.23.456',unmatchable('1.23.456'),true],
       ['1.23.457',corrupt,true],
-      ...['0.1.91','0.1.91-beta.1','0.1.90','0.1.90-beta.1','0.1.89','0.1.88','0.1.88-beta','0.1.87','0.1.86','0.1.86-beta','0.1.85','0.1.85-beta','0.1.84','0.1.84-beta','0.1.83','0.1.83-beta','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
+      ...['0.1.98','0.1.98-beta.1','0.1.97','0.1.92','0.1.91','0.1.91-beta.1','0.1.90','0.1.90-beta.1','0.1.89','0.1.88','0.1.88-beta','0.1.87','0.1.86','0.1.86-beta','0.1.85','0.1.85-beta','0.1.84','0.1.84-beta','0.1.83','0.1.83-beta','0.1.82','0.1.81','0.1.80','0.1.79','0.1.78','0.1.77','0.1.76','0.1.75','0.1.74','0.1.73','0.1.82-beta','0.1.68','0.1.69','0.1.70','0.1.71']
         .map(v=>[v,pack(fixture(v)),false]),
     ]) {
       await writeFile(file,raw)

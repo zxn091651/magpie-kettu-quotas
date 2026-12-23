@@ -12,6 +12,10 @@ export const adapted = '26f446d9bbae524b19db7cdd62cb59de96b642fe28c572244fd95be8
 // Recognize exact prior outputs, including local 0.6.x builds on rollback.
 // Always rebuild from the matching, verified original, never from these files.
 const builds = [
+  {version:'0.1.98',
+    original:'fce21973c1cec33838d11812d0bbaec5a8261c98cf7dbd6c4507d55f674ab187',
+    adapted:'debed3cbfff813afeffdf21efc05a7cb86de266bfc29db5a1589ea0cd0fd1b00',
+    previous:[]},
   {version:'0.1.91',
     original:'46fba2fbcfea8fa662c71abc8b4dd170d640c7ebea4af69fe8f223a0278ea32e',
     adapted:'f60a74776e9ae142f44725288648b1cf78d2b61302e431b4fe3bb26ed335f9d8',
@@ -224,7 +228,7 @@ function sources(input,length) {
     if (['magpie:plan-quotas','magpieNativeRings','magpieFeed','useMagpieQuotas','readMagpieSnapshot',
       'magpieAccountKey','magpieCards','magpieQuotas','androidQuotaFeed','androidProviders'].some(s=>data.includes(s)))
       throw Error('检测到已有额度接入，停止重复适配。')
-    if(['settings:get','exposeInMainWorld','pendingRequests','plan-limits-title','limitsOff'].some(s=>data.includes(s)))
+    if(path==='out/main/index.js' || ['settings:get','exposeInMainWorld','pendingRequests','plan-limits-title','limitsOff'].some(s=>data.includes(s)))
       modules.set(path,data.toString())
   }
   if(offset+input.start!==length) throw Error('ASAR 长度不一致')
