@@ -22,13 +22,14 @@ function mutate(file,before,after,source=bytes) {
   next.copy(result,start+Number(entry(file).offset))
   return result
 }
-const trialVersion='9.9.99'
+const trialVersion='9.9.'+'9'.repeat(verified.version.length-4)
 const raw=mutate('package.json',verified.version,trialVersion)
 const hash=sha(raw)
 assert.throws(()=>prepare(raw),/暂不支持/)
 assert.throws(()=>prepareTrial(bytes),/已识别/)
 const selection=verified.version==='0.1.70'?'B':'V'
-const anchor=verified.version==='0.1.98'?'function _0(){return gn(O(D.getState())':
+const anchor=verified.version==='0.1.108'?'function L(){return E(D(k.getState())':
+  verified.version==='0.1.98'?'function _0(){return gn(O(D.getState())':
   verified.version==='0.1.91'?'function L(){return ln(T(w.getState())':
   verified.version==='0.1.90'?'function _m(){return on(T(E.getState())':
   verified.version==='0.1.88'?'function cm(){return an(E(D.getState())':
@@ -37,22 +38,22 @@ const anchor=verified.version==='0.1.98'?'function _0(){return gn(O(D.getState()
   verified.version==='0.1.84'?'function jn(){return S(x(b.getState())':
   verified.version==='0.1.83'?'function On(){return S(x(b.getState())':
   ['0.1.80','0.1.81','0.1.82'].includes(verified.version)?'function En(){return S(x(b.getState())':['0.1.75','0.1.76','0.1.77','0.1.78'].includes(verified.version)?'function xn(){return x(b(y.getState())':['0.1.73','0.1.74'].includes(verified.version)?'function bn(){return x(b(y.getState())':['0.1.71','0.1.72'].includes(verified.version)?'function V(){return _(g(h.getState())':'function '+selection+'(){return h(m(p.getState())'
-const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b|a|i|D|E|w)\.getState/,'Z.getState'))
+const broken=mutate('out/renderer/assets/'+chartAssets[verified.version].host,anchor,anchor.replace(/(p|h|y|b|a|i|D|E|w|k)\.getState/,'Z.getState'))
 assert.throws(()=>prepareTrial(broken),/接口已变化/)
 const drift=mutate('package.json',verified.version,trialVersion,broken)
 const indexFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/renderer/assets').files).find(n=>/^index-[\w-]+\.js$/.test(n))
 const usageFile='out/renderer/assets/'+Object.keys(archive(bytes).entry('out/renderer/assets').files).find(n=>/^usage-page-[\w-]+\.js$/.test(n))
 const remoteFile='out/main/chunks/'+Object.keys(entry('out/main/chunks').files).find(n=>
   /\.c?js$/.test(n) && !entry('out/main/chunks/'+n).unpacked && content('out/main/chunks/'+n).includes('clearStaleFocusedSessions'))
-const noSessions=['0.1.91','0.1.98'].includes(verified.version)
+const noSessions=['0.1.91','0.1.98','0.1.108'].includes(verified.version)
   ? mutate(indexFile,'{hasAgent:a,key:o,agent:s,model:c,provider:l}=','{hasAgent:a,key:o,agent:s,model:x,provider:l}=',drift)
   : verified.version==='0.1.81'
   ? mutate(indexFile,'function yge(){let e=U(e=>e.main)','function zge(){let e=U(e=>e.main)',drift)
   : ['0.1.88','0.1.90'].includes(verified.version)
   ? mutate(indexFile,'{hasAgent:a,key:o,agent:s,model:c}=','{hasAgent:a,key:o,agent:s,model:x}=',drift)
   : mutate(indexFile,'{hasAgent:n,key:r,agent:i,model:a}=','{hasAgent:n,key:r,agent:i,model:x}=',drift)
-const panelMarker=['0.1.86','0.1.88','0.1.90','0.1.91','0.1.98'].includes(verified.version)?'quota.cardsLabel':'plan-limits-title'
-const panelDrift=['0.1.86','0.1.88','0.1.90','0.1.91','0.1.98'].includes(verified.version)?'quota.cardsXXXXX':'plan-limits-XXXXX'
+const panelMarker=['0.1.86','0.1.88','0.1.90','0.1.91','0.1.98','0.1.108'].includes(verified.version)?'quota.cardsLabel':'plan-limits-title'
+const panelDrift=['0.1.86','0.1.88','0.1.90','0.1.91','0.1.98','0.1.108'].includes(verified.version)?'quota.cardsXXXXX':'plan-limits-XXXXX'
 const totalDrift=mutate(remoteFile,'clearStaleFocusedSessions','clearStaleFocusedXXXXXXXs',
   mutate(usageFile,panelMarker,panelDrift,noSessions))
 const corruptPkg=Buffer.from(raw)

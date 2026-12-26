@@ -20,7 +20,7 @@ try {
   const patched=archive(result)
   const sessionMarker='var DeviceSession = class'
   const modern=chartAssets[version]
-  const v90=version==='0.1.98'||version==='0.1.90'||version==='0.1.91'
+  const v90=version==='0.1.108'||version==='0.1.98'||version==='0.1.90'||version==='0.1.91'
   const v86=version==='0.1.86'
   const v85=version==='0.1.85'
   const v85like=v90||v86||v85

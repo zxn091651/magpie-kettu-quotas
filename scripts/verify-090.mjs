@@ -3,13 +3,15 @@
 import {runInNewContext} from 'node:vm'
 import {createHash,webcrypto} from 'node:crypto'
 import assert from 'node:assert/strict'
+import {quota108,verifyBatch} from './verify-108.mjs'
 import {pick} from './verify-083.mjs'
 
 export async function verifyDesktop(patched,paths,now,version) {
+  const modern=version==='0.1.108'
   const split=version==='0.1.98'
   const newer=version==='0.1.91'
   const read=name=>patched.bytes('out/renderer/assets/'+name+'.js').toString()
-  const host=read(split?'threads-W7fkgorT':newer?'threads-CgfU3k20':'threads-Dlrh8Hpi'),ui=read(split?'index-CXuoVQor':newer?'index-Ci3YpRYi':'index-Dy3LT6W2')
+  const host=read(modern?'usage-DCYbkKMr':split?'threads-W7fkgorT':newer?'threads-CgfU3k20':'threads-Dlrh8Hpi'),ui=read(modern?'index-D_Hn4Ykr':split?'index-CXuoVQor':newer?'index-Ci3YpRYi':'index-Dy3LT6W2')
   const panel=patched.bytes(paths.usage).toString(),tray=patched.bytes(paths.plans).toString()
   const remote='1'.repeat(32),model='gpt-6.3-astra'
   const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,32)
@@ -41,18 +43,22 @@ export async function verifyDesktop(patched,paths,now,version) {
         models:[{...base,model}],days:[{...base,day:q.dayStarts.length-2}]}
     }
   }
-  if(split) Object.assign(env,pick(host)('p_ m_ h_ g_ __ ry','__,ry'),{
+  if(modern) Object.assign(env,pick(host)('le ue de j M Y','M,Y'),{
+    N:env.L,s:env.at,R:env.eh,v:env.se,_:env.y,ua:env.mg,B:env.R
+  })
+  else if(split) Object.assign(env,pick(host)('p_ m_ h_ g_ __ ry','__,ry'),{
     B:env.L,sn:env.at,ev:env.eh,fe:env.se,se:env.y,hy:env.mg,C:env.x,V:env.R
   })
   else if(newer) Object.assign(env,pick(host)('ap op sp cp lp ag','lp,ag'),{
     I:env.L,lt:env.at,nh:env.eh,fe:env.se,ae:env.y,_g:env.mg,b:env.x
   })
   else Object.assign(env,pick(host)('np rp ip ap op ng','op,ng'))
-  assert.ok(host.includes(split?'magpieQuery(mg,i,oy(e,a.scope,t,n?v:null,a.model,a.project))':'magpieQuery(mg,i,'+(newer?'cg':'ag')+'(e,a.scope,t,n?h:null,a.model,a.project))'))
-  assert.ok(host.includes(split?'if(lv&&V(e)){t2();return}':newer?'if(dh&&R(e)){r_();return}':'if(lh&&R(e)){e_();return}'))
-  assert.ok(host.includes('JSON.stringify(['+(split?'sn':newer?'lt':'at')+'.getState().hostFilter,e])'))
+  assert.ok(host.includes(modern?'magpieApply(mg,ta(f,o.scope,v,C,o.model,o.project)':split?'magpieQuery(mg,i,oy(e,a.scope,t,n?v:null,a.model,a.project))':'magpieQuery(mg,i,'+(newer?'cg':'ag')+'(e,a.scope,t,n?h:null,a.model,a.project))'))
+  assert.ok(host.includes(modern?'if(U&&B(e)){Z();return}':split?'if(lv&&V(e)){t2();return}':newer?'if(dh&&R(e)){r_();return}':'if(lh&&R(e)){e_();return}'))
+  assert.ok(host.includes('JSON.stringify(['+(modern?'s':split?'sn':newer?'lt':'at')+'.getState().hostFilter,e])'))
   const code=host.slice(host.indexOf('const magpiePrices=')).replaceAll('export function ','function ')
-  const api=runInNewContext(code+'\n;({magpieContext,magpieQuery,magpieRefreshToday,magpieCollect,magpiePhoneLabels})',env)
+  const api=runInNewContext(code+'\n;({magpieContext,magpieQuery,magpieRefreshToday,magpieCollect,magpiePhoneLabels'+(modern?',magpieApply':'')+'})',env)
+  if(modern) await verifyBatch(host,tray,env,state,source,remote,api,now)
   for(const [filter,hosts,smart,gateway] of [
     ['this-computer',[null],40,30],[remote,[remote],70,70],[null,[null,remote],135,125],
     ['online-hosts',[null,remote],110,100]
@@ -93,19 +99,23 @@ export async function verifyDesktop(patched,paths,now,version) {
   assert.doesNotMatch(JSON.stringify(forwarded),/private|kettu-host:/)
   console.log(version+' native merge, computer filters, sidebar, 8 remote ranges and project labels OK')
 
-  const plan=split?pick(read('Coffee01Icon-BEONoaHX'))('mp hp gp _p em tm nm rm im X hm a_ o_ s_ u_ d_ f_ ep tp np rp ip ap op sp cp lp up dp fp',
+  const plan=modern?quota108(read,tray):split?pick(read('Coffee01Icon-BEONoaHX'))('mp hp gp _p em tm nm rm im X hm a_ o_ s_ u_ d_ f_ ep tp np rp ip ap op sp cp lp up dp fp',
     'dn:X,cr:f_,_n:hm,b:X,oe:hm,forModel:fp,i:hp,r:mp'):
     newer?pick(read('plan-quota-DCF-slL1'))('T7 E7 t9 n9 r9 i9 a9 o9 $ v9 xw Sw Cw ww eT tT l7 u7 d7 f7 p7 m7 h7 g7 _7 v7 y7 b7 S7',
     'ot:$,it:tT,_e:v9,b:$,oe:v9,forModel:S7,r:E7,i:T7'):
     pick(read('plan-quota-WJhAOr9D'))('vL yL xL SL CL EL $ dR mV hV gV yV bV rL iL aL oL sL cL lL uL dL fL pL mL gL',
     'b:$,pe:bV,oe:dR,forModel:gL,r:yL,i:vL')
-  const {e8,c2}=split?pick(tray)('n5 n3','e8:n5,c2:n3',plan):newer?pick(tray)('n8 l2','e8:n8,c2:l2',plan):pick(tray)('e8 c2','e8,c2',plan)
+  const {e8,c2}=modern?plan:split?pick(tray)('n5 n3','e8:n5,c2:n3',plan):newer?pick(tray)('n8 l2','e8:n8,c2:l2',plan):pick(tray)('e8 c2','e8,c2',plan)
   const pools=limits=>({poolWindows:limits,exhaustedSecondary:[]})
-  const {make}=pick(read(split?'model-D02bZ_MO':newer?'model-CQCxHQ-G':'model-Zxoz0vPj'))('m h _','make:_',{
+  const {make}=modern?plan:pick(read(split?'model-D02bZ_MO':newer?'model-CQCxHQ-G':'model-Zxoz0vPj'))('m h _','make:_',{
     ...plan,l:c2,u:()=>null,...(split?{o:plan.b,c:pools,s:plan.oe}:newer?{a:pools,c:plan.b,s:plan.oe}:{a:plan.b,c:plan.oe,s:pools})
   })
-  assert.ok(panel.includes(split?'useMagpieQuotas(Q,o,a,magpieNativeRings,M)':newer?'useMagpieQuotas(Q,c,o,magpieNativeRings,j)':'useMagpieQuotas(Q,a,i,magpieNativeRings,k)'))
-  if(split) {
+  assert.ok(panel.includes(modern?'useMagpieQuotas(Q,a,i,magpieNativeRings,A)':split?'useMagpieQuotas(Q,o,a,magpieNativeRings,M)':newer?'useMagpieQuotas(Q,c,o,magpieNativeRings,j)':'useMagpieQuotas(Q,a,i,magpieNativeRings,k)'))
+  if(modern) {
+    const chat=read('session-view-D_g8iGdi')
+    assert.ok(chat.includes('magpieMeter(agent??{account:v},h,_,rows,Date.now(),g,S0,c?{providerId:c}:null)'))
+    assert.ok(ui.includes('useMagpiePlans(Q,Z4(),magpieRingCards,i,bee,s,l,magpieKey)'))
+  } else if(split) {
     const chat=read('session-view-CHDWazkg')
     assert.ok(chat.includes('magpieMeter(agent??{account:g},p,h,rows,Date.now(),m,st,c?{providerId:c}:null)'))
     assert.ok(chat.includes('return{...u,limits:quota.limits,holding:quota.holding'))
@@ -134,9 +144,14 @@ export async function verifyDesktop(patched,paths,now,version) {
     const meter=provider=>check.magpieMeter(agent,[],[],rows,now,{value:'sonnet'},plan.forModel,provider)
     assert.equal(meter(null).holding[0].usedPercent,7)
     assert.equal(meter({providerId:'wrong'}).holding.length,0)
-    if(split) {
+    if(modern||split) {
       // Execute the lazy-loaded composer hook with the real model filter.
-      const {Ua}=pick(read('session-view-CHDWazkg'))(
+      const {Ua}=modern?pick(read('session-view-D_g8iGdi'))(
+        'Rs zs magpieSessionRow magpieMeter magpieAccountKey magpieCards useMagpieRows','Ua:Rs',{
+          Q:{...react,useMemo:fn=>fn()},Date:{now:()=>now},K:()=>({context:{used:30}}),to:f=>f,
+          ro:fn=>fn({}),rt:()=>({byId:{[agent.id]:agent}}),S0:plan.forModel,
+          ST:()=>[],bT:()=>null,wi:()=>null
+        }):pick(read('session-view-CHDWazkg'))(
         'Ua Wa magpieSessionRow magpieMeter magpieAccountKey magpieCards useMagpieRows','Ua',{
           Q:{...react,useMemo:fn=>fn()},Date:{now:()=>now},Z:()=>({context:{used:30}}),T1:f=>f,
           E1:fn=>fn({}),m0:()=>({byId:{[agent.id]:agent}}),st:plan.forModel,
